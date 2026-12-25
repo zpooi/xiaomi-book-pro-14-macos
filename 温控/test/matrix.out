@@ -1,0 +1,67 @@
+PASS pl1 n3 35W->25W              TINI -> {0xC8,0x1,0x1}             expected {0xC8,0x1,0x1}
+PASS pl1 n3 equal 25W             TINI -> {0xC8,0x1,0x1}             expected {0xC8,0x1,0x1}
+PASS pl1 n3 below 12W skip        TINI -> {0x60,0x0,0x0}             expected {0x60,0x0,0x0}
+PASS pl1 n3 zero->25W             TINI -> {0xC8,0x1,0x1}             expected {0xC8,0x1,0x1}
+PASS pl1 n3 0x7FFF skip           TINI -> {0x7FFF,0x0,0x0}           expected {0x7FFF,0x0,0x0}
+PASS pl1 n3 max 375W->25W         TINI -> {0xC8,0x1,0x1}             expected {0xC8,0x1,0x1}
+PASS pl1 n3 above max skip        TINI -> {0xBB9,0x0,0x0}            expected {0xBB9,0x0,0x0}
+PASS pl1 n3 MHEN=0 skip           TINI -> {0x118,0x0,0x0}            expected {0x118,0x0,0x0}
+PASS pl1 n3 MHBR=0 skip           TINI -> {0x118,0x0,0x0}            expected {0x118,0x0,0x0}
+PASS pl1 n2 70W->25W              TINI -> {0x64,0x1,0x1}             expected {0x64,0x1,0x1}
+PASS pl1 n2 below 20W skip        TINI -> {0x50,0x0,0x0}             expected {0x50,0x0,0x0}
+PASS pl1 n1 50W->25W              TINI -> {0x32,0x1,0x1}             expected {0x32,0x1,0x1}
+PASS pl1 n4 35W->25W              TINI -> {0x190,0x1,0x1}            expected {0x190,0x1,0x1}
+PASS pl1 n5 40W->25W              TINI -> {0x320,0x1,0x1}            expected {0x320,0x1,0x1}
+PASS pl1 n6 64W->25W              TINI -> {0x640,0x1,0x1}            expected {0x640,0x1,0x1}
+PASS pl1 n0 skip                  TINI -> {0x118,0x0,0x0}            expected {0x118,0x0,0x0}
+PASS pl1 n7 skip                  TINI -> {0x118,0x0,0x0}            expected {0x118,0x0,0x0}
+PASS pl1 n15 skip                 TINI -> {0x118,0x0,0x0}            expected {0x118,0x0,0x0}
+PASS pl1 n4 max 0x1770->25W       TINI -> {0x190,0x1,0x1}            expected {0x190,0x1,0x1}
+PASS pl1 n4 above max             TINI -> {0x1771,0x0,0x0}           expected {0x1771,0x0,0x0}
+PASS pl2 n3 64W->35W clamp        TP2I -> {0x5D8118}                 expected {0x5D8118}
+PASS pl2 n3 equal 35W -> clamp    TP2I -> {0x5D8118}                 expected {0x5D8118}
+PASS pl2 n3 already clamp         TP2I -> {0x5D8118}                 expected {0x5D8118}
+PASS pl2 n3 limit 0 -> 35W        TP2I -> {0x5D8118}                 expected {0x5D8118}
+PASS pl2 n3 below 12W skip        TP2I -> {0x5C8060}                 expected {0x5C8060}
+PASS pl2 n3 0x7FFF skip           TP2I -> {0x5CFFFF}                 expected {0x5CFFFF}
+PASS pl2 n3 max 375W -> 35W       TP2I -> {0x5D8118}                 expected {0x5D8118}
+PASS pl2 n3 above max skip        TP2I -> {0x5C8BB9}                 expected {0x5C8BB9}
+PASS pl2 n3 locked 64W skip       TP2I -> {0x805C8200}               expected {0x805C8200}
+PASS pl2 n3 locked limit0 skip    TP2I -> {0x805C0000}               expected {0x805C0000}
+PASS pl2 n3 MHEN=0 skip           TP2I -> {0x5C8200}                 expected {0x5C8200}
+PASS pl2 n3 MHBR=0 skip           TP2I -> {0x5C8200}                 expected {0x5C8200}
+PASS pl2 n0 skip                  TP2I -> {0x5C8200}                 expected {0x5C8200}
+PASS pl2 n7 skip                  TP2I -> {0x5C8200}                 expected {0x5C8200}
+PASS pl2 n2 128W->35W             TP2I -> {0x5D808C}                 expected {0x5D808C}
+PASS pl2 n4 64W->35W              TP2I -> {0x5D8230}                 expected {0x5D8230}
+PASS pl2 n1 256W->35W             TP2I -> {0x5D8046}                 expected {0x5D8046}
+PASS pl2 n6 256W->35W             TP2I -> {0x5D88C0}                 expected {0x5D88C0}
+PASS pl2 n4 max 0x1770->35W       TP2I -> {0x5D8230}                 expected {0x5D8230}
+PASS pl2 n3 TW=0x7F preserved     TP2I -> {0xFF8118}                 expected {0xFF8118}
+PASS pl2 n3 TW=0 preserved        TP2I -> {0x18118}                  expected {0x18118}
+PASS sta darwin                   TSTA -> {0xF,0xF}                  expected {0xF,0xF}
+darwin (PL1-25W + PL2-35W, 2 batches, rc=[0, 0]): 42/42 passed
+PASS nd pl1 35W unchanged         TINI -> {0x118,0x0,0x0}            expected {0x118,0x0,0x0}
+PASS nd pl2 64W unchanged         TP2I -> {0x5C8200}                 expected {0x5C8200}
+PASS nd sta                       TSTA -> {0x0,0x0}                  expected {0x0,0x0}
+non-darwin (1 batches, rc=[0]): 3/3 passed
+oem load: rc=0, ACPI: 17 ACPI AML tables successfully acquired and loaded
+  ACPI: FACP 0x0000000002CF1AC0 00010C (v05 XMCC   XMCC2129 00000002 ACPI 00040000)
+  ACPI: DSDT 0x0000000002CFBFD8 054536 (v02 XMCC   XMCC2129 00000002 ACPI 00040000)
+  ACPI: SSDT 0x0000000002D50EC8 00255C (v02 XMCC   XMCC2129 00003000 INTL 20160422)
+  ACPI: SSDT 0x0000000002D55F48 003C73 (v02 XMCC   XMCC2129 00001000 INTL 20160422)
+  ACPI: SSDT 0x0000000002CF31E8 001A3F (v02 XMCC   XMCC2129 00003000 INTL 20160422)
+  ACPI: SSDT 0x0000000002D5ABD0 003300 (v02 XMCC   XMCC2129 00003000 INTL 20160422)
+  ACPI: SSDT 0x0000000002D5DED8 00B448 (v02 XMCC   XMCC2129 00001000 INTL 20160422)
+  ACPI: SSDT 0x0000000002D69328 00077B (v02 XMCC   XMCC2129 00001000 INTL 20160422)
+  ACPI: SSDT 0x0000000002D69AB0 000B70 (v02 XMCC   XMCC2129 00001000 INTL 20160422)
+  ACPI: SSDT 0x0000000002D50B10 00012A (v02 XMCC   XMCC2129 00000000 INTL 20160422)
+  ACPI: SSDT 0x0000000002D6A628 0007BC (v01 XMCC   XMCC2129 00003000 INTL 20160422)
+  ACPI: SSDT 0x0000000002D53430 000D03 (v02 XMCC   XMCC2129 00000002      01000013)
+  ACPI: SSDT 0x0000000002D6ADF0 002D1C (v01 XMCC   XMCC2129 00001000 INTL 20160422)
+  ACPI: SSDT 0x0000000002D6DB18 0000F8 (v01 XMCC   XMCC2129 00001000 INTL 20160422)
+  ACPI: SSDT 0x0000000002D6DE20 00399A (v02 XMCC   XMCC2129 00000000 INTL 20160422)
+  ACPI: SSDT 0x0000000002CF4C30 00012F (v02 ZPSS   ThermL1  00001000 INTL 20260408)
+  ACPI: SSDT 0x0000000002CF4D68 000154 (v02 ZPSS   ThermL2  00001000 INTL 20260408)
+oem namespace check: no AE_ALREADY_EXISTS / collisions involving ZTHM, ZTH2, ThermL1, ThermL2
+RESULT: ALL PASS

@@ -1,0 +1,140 @@
+# ecdump.efi 的 .text 反汇编核对（Go 1.25.10 windows/amd64）
+# 来源：check_ecdump.py 把 ecdump.efi 的 .text（465 字节，RVA 0x1000）写成 465 条 BYTE 流，
+#   go tool asm -I "$(go env GOROOT)/pkg/include" -o t.o t.s
+#   go tool objdump -s blob t.o
+# 原样保存 objdump 输出（仅加本注释头）。地址列是 Go 目标文件内地址（起点 0x921 = .text 偏移 0），
+# 与 ecdump.efi 的 RVA 恒差 0x921-0x1000 = -0x6DF；CALL/LEAQ 的目标按该地址列显示。
+# 解码要点：129 行指令 + 1 行 TEXT 头，0 条非法指令；
+#   0xa61 = print（设 rcx=r13, rdx=rsi 后调 [r13+8] OutputString）；0xa74 = ecread；
+#   41ff5530 = call [r13+0x30] ClearScreen；41ff5508 = call [r13+8] OutputString；
+#   ff5308 = call [rbx+8] ReadKeyStroke；ec = in al,dx；ee = out dx,al；0f82 = jb/jc。
+TEXT <unlinkable>.blob(SB) C:/Users/zpooi/AppData/Local/Temp/oc-work/goasm-test/t6.s
+  t6.s:3		0x921			55			PUSHQ BP		
+  t6.s:4		0x922			4889e5			MOVQ SP, BP		
+  t6.s:7		0x925			53			PUSHQ BX		
+  t6.s:8		0x926			56			PUSHQ SI		
+  t6.s:9		0x927			57			PUSHQ DI		
+  t6.s:10		0x928			4154			PUSHQ R12		
+  t6.s:12		0x92a			4155			PUSHQ R13		
+  t6.s:14		0x92c			4156			PUSHQ R14		
+  t6.s:16		0x92e			4157			PUSHQ R15		
+  t6.s:18		0x930			4883ec28		SUBQ $0x28, SP		
+  t6.s:22		0x934			4989d4			MOVQ DX, R12		
+  t6.s:25		0x937			4d8b6c2440		MOVQ 0x40(R12), R13	
+  t6.s:30		0x93c			4c89e9			MOVQ R13, CX		
+  t6.s:33		0x93f			41ff5530		CALL 0x30(R13)		
+  t6.s:37		0x943			488d35f90f0000		LEAQ 0xff9(IP), SI	
+  t6.s:44		0x94a			e812010000		CALL 0xa61		
+  t6.s:49		0x94f			4531f6			XORL R14, R14		
+  t6.s:52		0x952			488d1de4100000		LEAQ 0x10e4(IP), BX	
+  t6.s:59		0x959			4489f0			MOVL R14, AX		
+  t6.s:62		0x95c			c1e804			SHRL $0x4, AX		
+  t6.s:65		0x95f			83e00f			ANDL $0xf, AX		
+  t6.s:68		0x962			488d3db80f0000		LEAQ 0xfb8(IP), DI	
+  t6.s:75		0x969			0fb70c47		MOVZX 0(DI)(AX*2), CX	
+  t6.s:79		0x96d			66890b			MOVW CX, 0(BX)		
+  t6.s:82		0x970			4489f0			MOVL R14, AX		
+  t6.s:85		0x973			83e00f			ANDL $0xf, AX		
+  t6.s:88		0x976			0fb70c47		MOVZX 0(DI)(AX*2), CX	
+  t6.s:92		0x97a			66894b02		MOVW CX, 0x2(BX)	
+  t6.s:96		0x97e			66c743043a00		MOVW $0x3a, 0x4(BX)	
+  t6.s:102		0x984			66c743062000		MOVW $0x20, 0x6(BX)	
+  t6.s:108		0x98a			66c743080000		MOVW $0x0, 0x8(BX)	
+  t6.s:114		0x990			4889de			MOVQ BX, SI		
+  t6.s:117		0x993			e8c9000000		CALL 0xa61		
+  t6.s:122		0x998			41bf10000000		MOVL $0x10, R15		
+  t6.s:128		0x99e			e8d1000000		CALL 0xa74		
+  t6.s:133		0x9a3			0f823c000000		JB 0x9e5		
+  t6.s:139		0x9a9			488d3d710f0000		LEAQ 0xf71(IP), DI	
+  t6.s:146		0x9b0			89c1			MOVL AX, CX		
+  t6.s:148		0x9b2			c1e904			SHRL $0x4, CX		
+  t6.s:151		0x9b5			83e10f			ANDL $0xf, CX		
+  t6.s:154		0x9b8			0fb7144f		MOVZX 0(DI)(CX*2), DX	
+  t6.s:158		0x9bc			668913			MOVW DX, 0(BX)		
+  t6.s:161		0x9bf			89c1			MOVL AX, CX		
+  t6.s:163		0x9c1			83e10f			ANDL $0xf, CX		
+  t6.s:166		0x9c4			0fb7144f		MOVZX 0(DI)(CX*2), DX	
+  t6.s:170		0x9c8			66895302		MOVW DX, 0x2(BX)	
+  t6.s:174		0x9cc			66c743042000		MOVW $0x20, 0x4(BX)	
+  t6.s:180		0x9d2			66c743060000		MOVW $0x0, 0x6(BX)	
+  t6.s:186		0x9d8			4889de			MOVQ BX, SI		
+  t6.s:189		0x9db			e881000000		CALL 0xa61		
+  t6.s:194		0x9e0			e90c000000		JMP 0x9f1		
+  t6.s:199		0x9e5			488d35e10f0000		LEAQ 0xfe1(IP), SI	
+  t6.s:206		0x9ec			e870000000		CALL 0xa61		
+  t6.s:211		0x9f1			49ffc6			INCQ R14		
+  t6.s:214		0x9f4			49ffcf			DECQ R15		
+  t6.s:217		0x9f7			0f85a1ffffff		JNE 0x99e		
+  t6.s:223		0x9fd			488d35c30f0000		LEAQ 0xfc3(IP), SI	
+  t6.s:230		0xa04			e858000000		CALL 0xa61		
+  t6.s:235		0xa09			4981fe00010000		CMPQ R14, $0x100	
+  t6.s:242		0xa10			0f823cffffff		JB 0x952		
+  t6.s:248		0xa16			488d35b80f0000		LEAQ 0xfb8(IP), SI	
+  t6.s:255		0xa1d			e83f000000		CALL 0xa61		
+  t6.s:260		0xa22			498b5c2430		MOVQ 0x30(R12), BX	
+  t6.s:265		0xa27			49c7c700000008		MOVQ $0x8000000, R15	
+  t6.s:272		0xa2e			4889d9			MOVQ BX, CX		
+  t6.s:275		0xa31			488d15fd0f0000		LEAQ 0xffd(IP), DX	
+  t6.s:282		0xa38			ff5308			CALL 0x8(BX)		
+  t6.s:285		0xa3b			85c0			TESTL AX, AX		
+  t6.s:287		0xa3d			0f840b000000		JE 0xa4e		
+  t6.s:293		0xa43			f390			PAUSE			
+  t6.s:295		0xa45			49ffcf			DECQ R15		
+  t6.s:298		0xa48			0f85e0ffffff		JNE 0xa2e		
+  t6.s:304		0xa4e			31c0			XORL AX, AX		
+  t6.s:306		0xa50			4883c428		ADDQ $0x28, SP		
+  t6.s:310		0xa54			415f			POPQ R15		
+  t6.s:312		0xa56			415e			POPQ R14		
+  t6.s:314		0xa58			415d			POPQ R13		
+  t6.s:316		0xa5a			415c			POPQ R12		
+  t6.s:318		0xa5c			5f			POPQ DI			
+  t6.s:319		0xa5d			5e			POPQ SI			
+  t6.s:320		0xa5e			5b			POPQ BX			
+  t6.s:321		0xa5f			5d			POPQ BP			
+  t6.s:322		0xa60			c3			RET			
+  t6.s:323		0xa61			4883ec28		SUBQ $0x28, SP		
+  t6.s:327		0xa65			4c89e9			MOVQ R13, CX		
+  t6.s:330		0xa68			4889f2			MOVQ SI, DX		
+  t6.s:333		0xa6b			41ff5508		CALL 0x8(R13)		
+  t6.s:337		0xa6f			4883c428		ADDQ $0x28, SP		
+  t6.s:341		0xa73			c3			RET			
+  t6.s:342		0xa74			b900000400		MOVL $0x40000, CX	
+  t6.s:347		0xa79			66ba6600		MOVW $0x66, DX		
+  t6.s:351		0xa7d			ec			INL DX, AL		
+  t6.s:352		0xa7e			a802			TESTL $0x2, AL		
+  t6.s:354		0xa80			0f840f000000		JE 0xa95		
+  t6.s:360		0xa86			f390			PAUSE			
+  t6.s:362		0xa88			ffc9			DECL CX			
+  t6.s:364		0xa8a			0f85e9ffffff		JNE 0xa79		
+  t6.s:370		0xa90			e95b000000		JMP 0xaf0		
+  t6.s:375		0xa95			66ba6600		MOVW $0x66, DX		
+  t6.s:379		0xa99			b080			MOVL $0x80, AL		
+  t6.s:381		0xa9b			ee			OUTL AL, DX		
+  t6.s:382		0xa9c			b900000400		MOVL $0x40000, CX	
+  t6.s:387		0xaa1			66ba6600		MOVW $0x66, DX		
+  t6.s:391		0xaa5			ec			INL DX, AL		
+  t6.s:392		0xaa6			a802			TESTL $0x2, AL		
+  t6.s:394		0xaa8			0f840f000000		JE 0xabd		
+  t6.s:400		0xaae			f390			PAUSE			
+  t6.s:402		0xab0			ffc9			DECL CX			
+  t6.s:404		0xab2			0f85e9ffffff		JNE 0xaa1		
+  t6.s:410		0xab8			e933000000		JMP 0xaf0		
+  t6.s:415		0xabd			66ba6200		MOVW $0x62, DX		
+  t6.s:419		0xac1			4488f0			MOVL R14, AL		
+  t6.s:422		0xac4			ee			OUTL AL, DX		
+  t6.s:423		0xac5			b900001000		MOVL $0x100000, CX	
+  t6.s:428		0xaca			66ba6600		MOVW $0x66, DX		
+  t6.s:432		0xace			ec			INL DX, AL		
+  t6.s:433		0xacf			a801			TESTL $0x1, AL		
+  t6.s:435		0xad1			0f850f000000		JNE 0xae6		
+  t6.s:441		0xad7			f390			PAUSE			
+  t6.s:443		0xad9			ffc9			DECL CX			
+  t6.s:445		0xadb			0f85e9ffffff		JNE 0xaca		
+  t6.s:451		0xae1			e90a000000		JMP 0xaf0		
+  t6.s:456		0xae6			66ba6200		MOVW $0x62, DX		
+  t6.s:460		0xaea			ec			INL DX, AL		
+  t6.s:461		0xaeb			0fb6c0			MOVZX AL, AX		
+  t6.s:464		0xaee			f8			CLC			
+  t6.s:465		0xaef			c3			RET			
+  t6.s:466		0xaf0			f9			STC			
+  t6.s:467		0xaf1			c3			RET			

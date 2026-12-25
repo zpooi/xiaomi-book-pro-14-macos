@@ -1,0 +1,8 @@
+# Store all files byte-exact so SHA-256 checks in 软件/SHA256SUMS.txt stay valid on every OS
+* -text
+
+# Large binaries stored with Git LFS (>50 MB)
+软件/Windows/1401-Windows-3.4.1.zip filter=lfs diff=lfs merge=lfs -text
+软件/macOS/nullmoth-nvidia-3.4.1.tar.gz filter=lfs diff=lfs merge=lfs -text
+软件/macOS/WhateverXe-Graphics-0.4.6.pkg filter=lfs diff=lfs merge=lfs -text
+软件/Windows/DiskGenius_6.3.0.1909_x64.zip filter=lfs diff=lfs merge=lfs -text

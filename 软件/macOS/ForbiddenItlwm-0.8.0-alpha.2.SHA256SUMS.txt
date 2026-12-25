@@ -1,0 +1,8 @@
+5404cbca2c8575baef593d78e561dc98362ec086fd446517c4d1eccc1362065a  BTLEAdvFixup-0.9.15-Sequoia.zip
+4ef04d9481ed9478f9a53552a282de72e09217a50e22a63b41bd44d1282bedb6  BTLEAdvFixup-0.9.15-Sonoma.zip
+bc47004756fb289946c460a5d3ee9dfbc0f8b10a484fc10c3b041ed849e6268c  BTLEAdvFixup-0.9.15-Tahoe.zip
+cba14b2e9077214d8f6eecd25103511c0dc8fb2ca5aa307708adf85e31241e56  BTLEAdvFixup-0.9.15-Ventura.zip
+64ab9933f7e44cbcf6fd434260cf660d6f34b9009c70d0e961a5dc7087e31f7f  ForbiddenItlwm-0.8.0-alpha.2-Sequoia.zip
+cf4771734a481db904e1f711920993c68413ecbd3d5e7873b548299bc7b03690  ForbiddenItlwm-0.8.0-alpha.2-Sonoma.zip
+7c50b2612448f011b51ac1bdccc149c731b49a45c36af2d30d20c57783e7757a  ForbiddenItlwm-0.8.0-alpha.2-Tahoe.zip
+7559defc57ea655eb00624db41b27a7794eb876b1b5e0601da6e15c82382786e  ForbiddenItlwm-0.8.0-alpha.2-Ventura.zip
