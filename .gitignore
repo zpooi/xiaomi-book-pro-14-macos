@@ -6,7 +6,3 @@ desktop.ini
 # Recovery images are not included in Git (about 1.8 GB; see README / EFI-使用说明.md §3.3)
 macOS-Sequoia-15.8-Recovery/
 macOS-Tahoe-26.7.5-Recovery/
-
-# Local hardware reports contain personal identifiers and network details; kept local only
-本机配置报告.md
-本机配置详细数据.md
