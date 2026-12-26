@@ -45,7 +45,11 @@
 
 ### 1.2 macOS 下“用上 MX450”有哪几种可能
 
-1. **把 MX450 当第二块 Metal 设备（本教程路线）**：核显（WhateverXe）继续驱动内屏和桌面；NullMoth 驱动把 MX450 加载成一块 headless（无显示输出）的 Metal 3 设备，暴露给应用。应用自己枚举设备时可以用它做计算/渲染（某些支持多 GPU 选择的软件、Lightroom AI Denoise、本地 AI 等）。**这是 Tiger Lake-H + WhateverXe 环境下唯一被报告过可行的用法**（参见 NullMoth issue #649：i5-11320H + Iris Xe 9A49 + GTX 1650，桌面留在 Iris Xe，四个 NullMoth kext 加载，GTX 1650 报告 Metal 支持；以及 #555）。**但 2026-12-25 复核要注意**：#649 能跑通的 AuxKC 是用 `-x` 只列 4 个 NVRM kext 建出来的（`-x` 会丢掉所有未列出的 bundle）；只要把 WhateverXe 的 3 个 `AppleIntelTGL*` kext 与 NullMoth kext 列进同一个集合，就会报 `AppleCentauriManager` → `AppleEmbeddedPCIE`，原文说 “running both stacks in one auxiliary collection currently does not seem possible on 26.7.3”。本机 WhateverXe-Graphics 0.4.6 的 3 个 kext 就在 `/Library/Extensions`，NullMoth `install.sh` 会把它一起放进集合。**注意（2026-12-25 追加复核）**：§8.2 的 `sudo env CHECK=1 ./install.sh` 只算第一道门，它按 `install.sh` 注释在 repository 模式下会漏掉 Apple 标识的 kext，而且只核对 4 个 `com.nullmoth.*` ID → 很可能**静默 PASS**；`CHECK PASS` 不能证明 #649 共载不会发生。实装阶段才会用 `kexts_lost` 检查并以 `-p` 全量重试，若复现 `AppleCentauriManager` → `AppleEmbeddedPCIE` 会回滚 AuxKC，但 setup 已加入 EFI 的 `NMTrust.kext`/`Tools/NullMothSafe.efi` 不会回滚（见 §8.2）。最稳妥：先不装，等两栈共载的正式方案。
+1. **把 MX450 当第二块 Metal 设备（本教程路线）**：核显（WhateverXe）继续驱动内屏和桌面；NullMoth 驱动把 MX450 加载成一块 headless（无显示输出）的 Metal 设备，暴露给应用。应用自己枚举设备时可以用它做计算/渲染（支持选择 Metal 设备的软件、Lightroom AI Denoise、Blender 等）。**这是 Tiger Lake + WhateverXe 环境下被报告过可行的用法**（参见 NullMoth issue #649：i5-11320H + Iris Xe 9A49 + GTX 1650 `1F9D` TU117，macOS 26.7.3，桌面留在 Iris Xe，四个 NullMoth kext 加载，GTX 1650 报告 Metal 4；以及 #555、#800）。**关于 `#649` 的 AuxKC 共载报错，2026-12-26 源码级复核有重要修正**：`#649` 里报 `AppleCentauriManager` → `AppleEmbeddedPCIE` 的那条手动命令带了 **`-L`（`kmutil` 的 `--no-system-collection`，排除 SystemKC）且没传 `-S`**，同时用了 `-x`；是 `-L` 排除了 SystemKC 才导致依赖解析失败。NullMoth 3.4.1 官方 `install.sh`（`--repository "$EXT" -B $KB -S $KS`，**不带 `-L`**）和 WhateverXe-Graphics 官方 `tools/auxkc.sh`（同样 `-B -S` 不带 `-L`）参数都正确，3.4.1 还有 `kexts_lost` 防漏检查与失败回滚——所以**官方 3.4.1 在本机 26.7.5 上有机会直接共载成功，不再是“必败、先不装”**。仍需注意：
+   - `CHECK=1` 只核对 4 个 `com.nullmoth.*` ID、不跑 `kexts_lost`，`CHECK PASS` 不能代替实装的丢失检查；
+   - 用 1401 app 代装时，实装前写入 EFI 的 `NMTrust.kext`/`Tools/NullMothSafe.efi` 在失败回滚时不会撤回（建议优先直接用官方 tar.gz 的 `install.sh` 或严格备份 EFI）；
+   - **若遇到 `getDisplays: none` / `heads 0 connectors 0`**（如同为无头 TU117 的 `#800`/`#636`），3.4.1 原版 `NVRMFB` 在 `n == 0` 分支早退会导致白等约 30 秒才放行 WindowServer、再多等 60 秒以上才放出 N 卡 Metal；详细原因与只需重编 `NVRMFB.kext` 一个文件的源码补丁见新增专题报告 **`MX450-NullMoth-魔改可行性研究.md`**。
+   - 另注意本 `EFI-NullMoth` 里 `amfi_get_out_of_my_way=0x1 amfi=0x80` 会关闭整个 AMFI，与 WhateverXe `AMFIAnchor` 要求的 “Keep AMFI enabled” 有潜在冲突：首次测试若核显 Metal 异常，应优先按 `MX450-NullMoth-魔改可行性研究.md` §4.1 走 `NMTrust.kext` 两步法恢复 AMFI（`gfxrst=4` 对本机非必需，`WhateverXe` 不注册 `WhateverGreen` 元类名）。
 2. **让 WindowServer 整个桌面的合成都在 NVIDIA 上跑，再拷回核显内屏（`nmhybrid=1..4`）**：NullMoth 的实验开关。**本机不要尝试**：#649 里 NMIntelFB 在 WhateverXe 已经占用 Intel 显示时永远抢不到面板；不加 WhateverXe 又在 `IOFramebuffer::extGetAttribute` panic；维护者 2026-12-03 回复 “Not fixed yet”。
 3. **更换内屏输出到 NVIDIA（MUX 切换）**：本机没有 MUX，NullMoth 也不实现，macOS 没有这种开关。
 4. **核显负载高时自动切到 MX450**：macOS 没有按负载自动切换的机制；Windows 的 Optimus 其实也是“按应用在启动时选 GPU”，不是按负载动态切换。本实验不提供自动切换。
@@ -84,7 +88,7 @@
 | `NVRAM → boot-args` | `-v debug=0x100 keepsyms=1 -allow3d -disablegfxfirmware -wex-tgl-edp-keep -vi2c-force-polling -igfxdvmt -ibtcompatbeta revpatch=sbvmm,cpuname -btleadv alcid=13 -sstdmiclayout=1` | 在 `-igfxdvmt` 之后插入 NullMoth 参数：`nvfb=1 nvaccel=1 nvfbheads=4 -nvkmsnosmooth amfi_get_out_of_my_way=0x1 amfi=0x80 ipc_control_port_options=0 nvrmsettle=10000`，末尾再追加 `-amfipassbeta`（两套 EFI 共有的 `-ibtcompatbeta revpatch=sbvmm,cpuname -btleadv` 保留；`alcid=13` 与 `-sstdmiclayout=1` 只在路线一，本 EFI 音频走 NMXAudio） | NullMoth 参数：前 7 个是 README 必选项（framebuffer + 加速器 + 4 个 display head + 三项 AMFI 放松），`nvrmsettle=10000` 是 1401 对 Turing（1Exx/1Fxx/218x/219x，MX450 是 1F97）自动追加的 GSP 稳定等待（3.4.1 之前有 Turing 卡停在 AppleKeyStore 的问题）。Tahoe 参数：`-amfipassbeta` 是 AMFIAnchor README 对 Tahoe 使用官方 AMFIPass 1.4.1 的要求（该条目已允许 Darwin 25）；`-ibtcompatbeta` 是 1401 的 `tahoe-intel-bt` 规则写的，但只有 IntelBTPatcher 读取，本轮禁用 IntelBTPatcher 后已无效（保留无害）；`revpatch=sbvmm,cpuname`（boot-arg 优先于 NVRAM，写全 cpuname 才生效）；`-btleadv` 是 BTLEAdvFixup 的开关（见路线一指南 §5.7） |
 | Wi-Fi / BLE Kext | ForbiddenItlwm 0.7.0、BTLEAdvFixup 0.9.13（Sequoia 构建，24.2.0–24.99.99） | **ForbiddenItlwm 0.8.0-alpha.2（Tahoe 构建）**、**BTLEAdvFixup 0.9.15（Tahoe 构建）**（25.0.0–25.99.99）；两套 EFI 同步替换；**IntelBTPatcher 在两套 EFI 都禁用** | 原 Sequoia 构建按 Kernel 版本限定不会在 Tahoe（Darwin 25）加载；Tahoe 构建来自 ForbiddenItlwm release `v0.8.0-alpha.2`（已核对官方 SHA256SUMS），其发布说明新增 26.7.5 等支持。BTLEAdvFixup README 要求同时使用它时禁用 IntelBTPatcher（两者钩同一组函数：IntelBTPatcher 在前时 0.9.15+ 会安全让路不 panic，在后加载才 panic；禁用是 README 的要求）并加 `-btleadv` |
 | `csr-active-config` | `03080000`（0x803） | **`430A0000`（0x0A43）** | NullMoth 的测试值（允许未签名 kext + root patch 所需位）；它包含 WhateverXe 要求的 0x803 全部位（0xA43 ⊇ 0x803） |
-| `DeviceProperties → Add` 的 MX450 | `PciRoot(0x0)/Pci(0x6,0x0)/Pci(0x0,0x0)` → `disable-gpu=01000000` | **整项删除** | `disable-gpu` 会让 NVRM 的 PCI 匹配静默失败，必须去掉 |
+| `DeviceProperties → Add` 的 MX450 | `PciRoot(0x0)/Pci(0x6,0x0)/Pci(0x0,0x0)` → `disable-gpu=01000000` | **整项删除** | **2026-12-26 源码复核修正**：`disable-gpu` 本身只是给 WhateverGreen → Lilu `processSwitchOff()` 读的属性（NVRM 并不读它）；本机路线一没装 WhateverGreen 也没写伪装 `class-code`，因此单独的 `disable-gpu` **不会**让 NVRM 匹配失败——真正在 `#104` 里让 NVRM 匹配失败的是同帖出现的伪装 `class-code=FFFFFFFF`。不过跑 NullMoth 时**仍然应当删掉它**（路线一的独立保护意图就是不让 N 卡被其他驱动打扰），且切回路线一也不能靠它来关 NullMoth（见 §12.1） |
 | `DeviceProperties → Add` 的 iGPU | `framebuffer-patch-enable=01000000`、`framebuffer-stolenmem=0000C003` | 保持不变 | WhateverXe 在 DVMT 固定 60 MB 时的兜底（BIOS 能设 96 MB 时再加 `-igfxdvmt` 一起删掉，详见路线一指南 §6） |
 | `Kernel → Block` | 空 | **保持为空（不加 `com.apple.iokit.IONDRVSupport` Exclude）** | NullMoth README 的通用表要求排除 IONDRVSupport（防止固件帧缓冲抢走 NVRMFB 的 display index 0），但 1401 脚本对“内屏接在 Intel 核显、核显未被 disable-gpu 禁用”的笔记本会**特意保持 IONDRVSupport 开启**（注释：排除它会让内屏变黑）。本机属于这种类型，而且 #649（Tiger Lake-H + WhateverXe）成功的配置即是如此。想按 README 原表试验时的做法见 §11 |
 | `SecureBootModel` | Disabled | 不变 | NullMoth 必需 |
@@ -103,7 +107,7 @@
 
 1401（NullMoth 的配套 app，v3.4.1，2026-12-09）里有一个可选的 Intel Xe 支持开关（脚本里的 `--xe on`）。它当前**硬编码**为 WhateverXe **0.8.7** + WhateverXe Graphics 0.4.6 + AMFIPass **Mod**（`AMFIPass-v1.4.1-Mod-RELEASE.zip`，WhateverXe-Graphics commit `85767ab`），不认 0.9.0，也没有 AMFIAnchor 逻辑。本 EFI 已手动配好 WhateverXe 0.9.0 + AMFIAnchor + 官方 AMFIPass 1.4.1，而且两套现有 EFI 都启用了 `WhateverXe.kext` 并加载 0.9.0：在这种状态下，**第 1 次**点“开启”只会把 EFI 里的 `WhateverXe.kext` 换成 0.8.7（旧的 0.9.0 改名藏到 `.WhateverXe-0.9.0.nullmoth-old`）并提示重启，**不会**立刻改 AMFIPass/WhateverGreen/参数；重启加载 0.8.7 后**第 2 次**点只运行 Graphics 0.4.6 安装包；把官方 AMFIPass 换成 Mod、关 WhateverGreen、追加 `-allow3d -disablegfxfirmware`、`csr |= 0x803` 等动作只发生在按“开启”的那一刻 WhateverXe 并未加载（且无 `xe-state`）的分支（例如换到不含 `WhateverXe.kext` 的配置）。点“关闭”会对已安装的 Graphics 0.4.6 直接运行作者的卸载脚本（移除 3 个 `AppleIntelTGL*` kext/GPUBundles 并重建 AuxKC），在无 `xe-state` 时**不会**恢复 0.9.0，也不清理 EFI 里的 WhateverXe 0.8.7 条目/备份。无论如何：**不要在这两套 EFI 上点“开启 Intel Xe 图形”或“关闭”**——WhateverXe 0.9.0 的 Tiger Lake eDP link-rate 表是 0.8.7 没有的（WhateverXe #210 有 9A49 + MX450 `1F97` 用户在 0.8.7 + 0.4.6 + AMFIAnchor 下内屏黑屏、报 `Phase 2/Event:TrainingError[b]` 的记录，作者建议换 0.9.0）；要回 0.9.0 需手动换回备份 kext 或还原 EFI。另外，本机有 NVIDIA 独显时 app 顶部的“WhateverXe 0.9.0 is loaded; Metal needs 0.8.7…”横幅会被隐藏，但 Intel Xe 卡片和按钮仍显示可用——别把它当作“没提示就安全”。
 
-如果你用 1401 来装/卸 NullMoth 驱动：它只改与 NullMoth 安装相关的项（macOS 26 时加 `NMTrust.kext`、`HideAuxiliary=false`、两个 `NullMothSafe.efi` 启动菜单项及 `Tools/NullMothSafe.efi`；不动 WhateverXe/AMFIAnchor/官方 AMFIPass 条目），但**它安装驱动时会用 `/Library/Extensions` 全量 kext 重建 AuxKC**，在已安装 WhateverXe-Graphics 0.4.6（3 个 `AppleIntelTGL*` kext 在 `/Library/Extensions`）的机器上会撞上 `#649` 的 AuxKC 共载问题（见 §8.2 的预检说明）；它不是“没问题”的操作，必须先备份 EFI 与 AuxKC 才考虑。详见 `未适配项-尝试记录.md` §2.13。
+如果你用 1401 来装/卸 NullMoth 驱动：它只改与 NullMoth 安装相关的项（macOS 26 时加 `NMTrust.kext`、`HideAuxiliary=false`、两个 `NullMothSafe.efi` 启动菜单项及 `Tools/NullMothSafe.efi`；不动 WhateverXe/AMFIAnchor/官方 AMFIPass 条目），但**它安装驱动时会重建 AuxKC**，且实装前写入 EFI 的 `NMTrust.kext`、`Tools/NullMothSafe.efi` 与菜单项在驱动安装失败回滚时**不会被撤回**（2026-12-26 修正：`#649` 的 AuxKC 共载报错已查明主要源于手动命令里的 `-L` 参数，官方安装器本身不带 `-L`，见 §8.2 的预检说明；真正需要防的是失败回滚后残留的 EFI 新增项）。它不是“零风险”的操作，必须先备份 EFI 与 AuxKC 才考虑，优先直接用官方 tar.gz 的 `install.sh`。详见 `未适配项-尝试记录.md` §2.13 与 `MX450-NullMoth-魔改可行性研究.md`。
 
 ### 2.3 已知的“不保证”清单
 
@@ -514,7 +518,7 @@ Summary: OK=26 MISMATCH=0 MISSING=0
 
 ### 5.7 第五步：在恢复环境里安装 macOS Tahoe 26.7.5
 
-> 如果刚才关机回了 Windows，就再从 Windows 关机、插 U 盘、按 F12 选 `UEFI: <U盘>` 进 OpenCore → 菜单出现后立刻按空格 → 选 `Recovery` 进入恢复环境；效果一样。安装期间插着电源，禁止睡眠。
+> 如果刚才关机回了 Windows，就再从 Windows 关机、插 U 盘、按 F12 选 `UEFI: <U盘>` 进 OpenCore → 菜单出现后**立刻按一次空格显示隐藏的辅助条目** → 选中 `Recovery` **按回车**进入恢复环境；效果一样（注意：按空格只是让隐藏的 Recovery 显示出来，**按回车才会启动它**）。安装期间插着电源，禁止睡眠。
 
 1. **联网**：进入 Recovery 后，看屏幕右上角（靠近时钟）的 **Wi-Fi 图标** → 点它 → 选你家 Wi-Fi 并输密码。恢复镜像安装需要联网向 Apple 下载系统组件，流量可能数 GB 到十余 GB。连不上 Wi-Fi：可试 iPhone USB 网络共享（USB 线连电脑，在手机上“信任”），或换一个网络/时段；EFI 里带了 Intel AX201 驱动，多数情况下 Wi-Fi 可用。
 2. **打开“磁盘工具”（Disk Utility）**（在恢复主窗口里；如果先看到语言/“继续”，进去后就能找到）：
@@ -523,10 +527,10 @@ Summary: OK=26 MISMATCH=0 MISSING=0
    - **情况 ②：装到内置硬盘（你已在 §4.1 第 4 步从 D: 压缩出 ≥ 100 GB 并在 Windows 里新建了简单卷）**：在左侧找到你在 Windows 里分出来的那个分区（**看容量**，例如 100 GB；卷标可能是“新加卷”）→ 选中它 → **抹掉** → 格式 **APFS** → 抹掉。**绝对不要选错**：内置盘上名字带 `Windows`、`Microsoft`、`EFI`、`ESP`、`Recovery`/`恢复`、`MSR` 的分区都不要碰；如果不确定哪个是目标分区，**先退出磁盘工具**回 Windows 重新确认分区大小/卷标，再回来。
    - 抹掉完成后，点菜单栏 **磁盘工具 → 退出磁盘工具**。
 3. 回到恢复主界面 → 点 **重新安装 macOS Tahoe**（Reinstall macOS Tahoe；个别恢复界面把该项简写为 Install macOS）→ 继续 → 同意许可协议 → 选择你刚抹掉的宗卷（如 `macOS` 或“新加卷”）→ 点 **安装**。
-4. 安装过程约 20–60 分钟（看网络和磁盘速度），**中途会自动重启 2–3 次**。本 EFI 的 `LauncherOption=Disabled`，不会自动注册启动项，所以**每次重启都要按 F12 → 选 `UEFI: <U盘>` → 菜单出现后按空格 → 选中下一项**（不按 F12 的话，电脑通常会直接进内置盘的 `Windows Boot Manager`）：
+4. 安装过程约 20–60 分钟（看网络和磁盘速度），**中途会自动重启 2–3 次**。本 EFI 的 `LauncherOption=Disabled`，不会自动注册启动项，所以**每次重启都要按 F12 → 选 `UEFI: <U盘>` → 若菜单里没看到下一项就按一次空格显示隐藏辅助条目 → 用方向键选中对应系统项并按回车**（不按 F12 的话，电脑通常会直接进内置盘的 `Windows Boot Manager`）：
    - 第一次重启后菜单里会出现 **`macOS Installer`**（或继续安装的条目）：选它继续；
    - 全部装完会出现 **`macOS Tahoe`**（或你起的卷名）：选它进入系统；
-   - 如果菜单没看到 `macOS Installer`，按 **空格** 显示辅助条目；
+   - 如果菜单没看到 `macOS Installer`，按 **一次空格** 显示隐藏的辅助条目，然后选中 `macOS Installer` 按回车；
    - 安装报“需要联网/无法验证”：见 §11.2。
 5. **首次进入系统（设置助理）**：
    - 语言选“简体中文”，地区“中国”，输入法、辅助功能等按需；
@@ -576,7 +580,7 @@ Summary: OK=26 MISMATCH=0 MISSING=0
    - **Create the macOS stick**（选择目标 U 盘 → 开始制作；它自动分区、写入 OpenCore、下载并写入恢复镜像；需 ≥ 4 GB U 盘和网络，等它完成）。
 5. 完成后重启 → 按它提示的键（一般 F12）从 U 盘启动 → 在**它的 OpenCore 菜单**里选安装器条目（第一次启动选 `Install macOS` 或结尾带 `(dmg)` 的条目；之后每次重启选 **`macOS Installer`**）→ 进入恢复/安装界面 → 磁盘工具只抹掉你准备给 macOS 的那个分区/磁盘（APFS）→ 选 `Reinstall macOS`，其余系统组件联网从 Apple 下载。安装流程与 §5.7 相同（每次重启同样要按 F12 重新从 U 盘启动）。
 6. 如果它构建失败或装完进不去：1401 会显示原因并把日志发到 nullmothsystems.com（发送前会告知你，点 Cancel 则只保存在本机；此上传细节来自 1401 文档，1401.exe 包装未在本轮源码核验）；也可以重启进 Windows 再打开 1401 点 **Scan for logs and send them**，收集并发送 U 盘上的 OpenCore/macOS 启动日志，求助时提供它显示的 report ID。
-7. 用它装好 macOS 后要装 NVIDIA 驱动：按它 README——保持 U 盘插着（它 U 盘上的 OpenCore 是启动 macOS 用的），打开 U 盘上的 `NullMoth` 文件夹运行 `1401.app`（或单独用 `软件\macOS\1401-Mac-3.4.1.dmg`），它会装驱动并更新 U 盘上的 OpenCore 设置。如果 1401 里出现“开启 Intel Xe 图形”之类的开关，不要用它去改本教程的手工 EFI（原因见 §2.2）；走 1401 独立路线时按其默认流程即可，不要和手工 EFI 混用。另：1401 自己的 U 盘路线同样是 WhateverXe 0.8.7 + Graphics 0.4.6 + NullMoth 装在同一系统，Windows 引擎的提示也说 WhateverXe 未与 NullMoth 同机测试过；它的 `install.sh` 同样会撞上 §8.2 的 AuxKC 共载问题（#649），不是绕开办法。
+7. 用它装好 macOS 后要装 NVIDIA 驱动：按它 README——保持 U 盘插着（它 U 盘上的 OpenCore 是启动 macOS 用的），打开 U 盘上的 `NullMoth` 文件夹运行 `1401.app`（或单独用 `软件\macOS\1401-Mac-3.4.1.dmg`），它会装驱动并更新 U 盘上的 OpenCore 设置。如果 1401 里出现“开启 Intel Xe 图形”之类的开关，不要用它去改本教程的手工 EFI（原因见 §2.2）；走 1401 独立路线时按其默认流程即可，不要和手工 EFI 混用。另：1401 自己的 U 盘路线同样是 WhateverXe + Graphics + NullMoth 装在同一系统，Windows 引擎的提示也说 WhateverXe 未与 NullMoth 同机测试过；它的 `install.sh` 和手工路线用的是同一个安装器，共载表现一致，不是绕开共载问题的办法。
 
 ---
 
@@ -716,14 +720,14 @@ shasum -a 256 nullmoth-nvidia-3.4.1.tar.gz 1401-Mac-3.4.1.dmg
    ```bash
    sudo ./install.sh
    ```
-   > **先备份、再看预检（2026-12-25 复核修正；很重要）**
-   > NullMoth 3.4.1 的 `install.sh` 在重建 AuxKC 时会把 `/Library/Extensions` 里**所有**第三方 kext 放进集合（测试集合：第 3 步 `for x in "$EXT"/*.kext`，本地 `install.sh` 第 427–438 行；实装：`--repository "$EXT"`，第 644 行）。本机 WhateverXe-Graphics 0.4.6 把 `AppleIntelTGLCompat`、`AppleIntelTGLGraphics`、`AppleIntelTGLGraphicsFramebuffer` 3 个 kext 装在 `/Library/Extensions`；按 NullMoth issue #649，这 3 个 kext 与 4 个 NullMoth kext 同在一个 AuxKC 时会报 `AppleCentauriManager` → `AppleEmbeddedPCIE`，原文说 “running both stacks in one auxiliary collection currently does not seem possible on 26.7.3”。**在装之前先备份** `EFI-NullMoth\OC`（至少 `config.plist` 与 `Kexts`）和 `/Library/KernelCollections/AuxiliaryKernelExtensions.kc`（可换另一 EFI 启动时复制；至少保留 `WhateverXe-Graphics-0.4.6.pkg` + `WhateverXe-Graphics-uninstall.sh`，必要时重建核显驱动）。
-   > **`CHECK=1` 不是可靠的 #649 门槛**：它用 repository 模式建测试集合，按 `install.sh` 第 43–45 行自己的注释，repository 模式会**漏掉 Apple 标识的 kext**（26.7.1 实测）；而 `CHECK=1` 只核对 4 个 `com.nullmoth.*` ID（438–441 行），不查旧集合的 kext 是否丢失 → **很可能静默 `CHECK PASS`**。实装阶段才用 `kexts_lost`（649 行）检查：若这 3 个 `com.apple.*` kext 丢失，会用 `-p` 列出 `$EXT` 全部 kext 重试一次（652–660 行）；若 #649 的依赖错误复现 → `die` “nothing was published” → `rollback_install` 还原旧 AuxKC（58–102、137–144 行）。但 setup 在实装前已经改过 OpenCore（macOS 26 加 `NMTrust.kext`、`HideAuxiliary=false`、两个 `NullMothSafe.efi` 启动项 + `Tools/NullMothSafe.efi`），失败回滚只还原 config/NVRAM/state，**不撤回这些 EFI 新增文件**；若两次构建都成功，两栈会真的并进同一 AuxKC（后果未测）。在 26.7.5 上实际走哪条未实测，**不能把 `CHECK=1` 当“安全测试”**。
+   > **先备份、再看预检（2026-12-26 源码级复核更新；很重要）**
+   > NullMoth 3.4.1 的 `install.sh` 在重建 AuxKC 时会把 `/Library/Extensions` 里的第三方 kext 放进集合（测试集合：`--repository` 指向包含 `$EXT/*.kext` 的临时目录，第 427–438 行；实装：`--repository "$EXT" -B $KB -S $KS`，第 644 行，**均不带 `-L`**）。本机 WhateverXe-Graphics 0.4.6 把 `AppleIntelTGLCompat`、`AppleIntelTGLGraphics`、`AppleIntelTGLGraphicsFramebuffer` 3 个 kext 装在 `/Library/Extensions`。**2026-12-26 修正**：此前认为 `#649` 证明了这两套 kext 不能放进同一 AuxKC，核查原始命令后确认 `#649` 报错的那条 `kmutil` 带了 **`-L`（排除 SystemKC）且缺 `-S`**，`AppleCentauriManager` → `AppleEmbeddedPCIE` 依赖正是因为找不到 SystemKC 里的 `AppleEmbeddedPCIE` 而失败；官方 `install.sh` 与 WhateverXe-Graphics 官方 `tools/auxkc.sh` 都带 `-B -S` 且不带 `-L`，**有机会直接共载成功**（26.7.5 实测前不作保证）。**在装之前仍然必须先备份** `EFI-NullMoth\OC`（至少 `config.plist` 与 `Kexts`）和 `/Library/KernelCollections/AuxiliaryKernelExtensions.kc`（可换另一 EFI 启动时复制；至少保留 `WhateverXe-Graphics-0.4.6.pkg` + `WhateverXe-Graphics-uninstall.sh`，必要时重建核显驱动）。
+   > **`CHECK=1` 的作用与局限**：它只核对测试集合里有没有 4 个 `com.nullmoth.*` ID（438–441 行），**不检查旧 AuxKC 里的 kext 是否丢失** → 可能 `CHECK PASS` 而实装阶段触发 `kexts_lost` 检查。它的价值是提前验证当前机器的 `kmutil` / KDK 环境能否建出包含 NullMoth kext 的集合（若报 `Missing Developer Kit` 类错误，可给 `kmutil` 加 `--kdk /Library/Developer/KDKs/KDK_<当前系统build>.kdk` 重试）。实装阶段才用 `kexts_lost`（649 行）检查：若 `com.apple.*` kext（如这 3 个 `AppleIntelTGL*`）丢失，会自动用 `-p` 列出 `$EXT` 全部 kext 重试一次（652–660 行）；若仍丢失或报依赖错误 → `die` “nothing was published” → `rollback_install` 还原旧 AuxKC（58–102、137–144 行）。直接跑官方 tar.gz 的 `install.sh` 不会改你的 EFI；**只有用 1401 setup/app 代装时**，它在实装前写入 EFI 的 `NMTrust.kext`、`Tools/NullMothSafe.efi` 等才不在回滚范围内。
    > ```bash
    > sudo env CHECK=1 ./install.sh
    > ```
-   > - 若报 `test kernel collection build failed` 且日志/提示里出现 `AppleIntelTGL*` 或 `AppleCentauriManager` → **到此为止，不要硬装**：不要手工 `kmutil create -p` 全量重建，不要点 1401 的“开启 Intel Xe 图形”或“关闭”（见 §2.2；在本机现有 EFI 上第 1 次“开启”把 EFI 里的 0.9.0 换成 0.8.7，第 2 次只装 Graphics 0.4.6；“关闭”直接跑作者卸载脚本重建 AuxKC、不恢复 0.9.0），也不要照 #649 的 `-x` 只列 4 个 NVRM kext 硬跑（那会把 WhateverXe 的 3 个 kext 挤出 AuxKC，核显加速很可能随之失效，还需要匹配的 KDK）。把报错发给 NullMoth，等两栈共载的正式方案。
-   > - 若看到 `CHECK PASS (nothing changed)`：**不要当作可以安全安装的保证**。目前更稳妥的做法是**先不装**，等上游修复 AuxKC 共载；如果你在备份齐全、接受“EFI 新增项可能不回滚”的前提下仍要试 `sudo ./install.sh`，失败后请用备份还原 `EFI-NullMoth\OC`（或手动移除 `NMTrust.kext`、`Tools/NullMothSafe.efi` 与相关条目）。
+   > - 若报 `test kernel collection build failed` 且日志/提示里出现 `AppleIntelTGL*` 或 `AppleCentauriManager` → **到此为止，先不要硬装**：不要点 1401 的“开启 Intel Xe 图形”或“关闭”（见 §2.2；在本机现有 EFI 上第 1 次“开启”把 EFI 里的 0.9.0 换成 0.8.7，第 2 次只装 Graphics 0.4.6；“关闭”直接跑作者卸载脚本重建 AuxKC、不恢复 0.9.0），**不要照 #649 的 `-x` 只列 4 个 NVRM kext 硬跑**（那会把 WhateverXe 的 3 个 kext 挤出 AuxKC，核显加速随之失效），也不要自己加 `-L`（`-L` 会排掉 SystemKC，正是 `#649` 报错的诱因）。可参考 `MX450-NullMoth-魔改可行性研究.md` §4.1 第 5 条 用官方 `auxkc.sh` 参数（带 `-B -S`、不带 `-L`、显式 `-p` 列出 `$EXT` 下每一个 kext）先输出到临时文件用 `kmutil inspect` 检查，确认两栈齐全后再决定；把报错发给 NullMoth。
+   > - 若看到 `CHECK PASS (nothing changed)`：说明测试集合建成了，可在备份齐全（含 AuxKC 备份和 U 盘备用 EFI）的前提下继续跑 `sudo ./install.sh` 实装测试（若用 1401 代装，失败后记得用备份检查/还原 `EFI-NullMoth\OC` 的 `NMTrust.kext`、`Tools/NullMothSafe.efi` 与相关条目）。若实装成功但重启后 N 卡没有作为第二块 Metal 设备出现、或卡在 `getDisplays: none` / 开机白等约 97 秒，按 `MX450-NullMoth-魔改可行性研究.md` §3.4 与 §4.3 重编带补丁的 `NVRMFB.kext`。
    - 提示输入密码（终端输入时屏幕不显示字符，正常）。
    - 脚本会校验、复制文件到 `/Library/Extensions`（NVRM、NVAccel、NVRMFB、NVRMAGDC 等）、`/Library/GPUBundles`（NVMTLDriver.bundle、nvmtl/）、`/Library/NullMoth`（固件等），然后重建 Auxiliary Kernel Collection。会花几分钟，等它显示完成。
    - **Tahoe 音频**：在 macOS 26+ 上脚本还会安装 `NMXAudio.kext` 到 `/Library/Extensions`（Tahoe 无 AppleHDA，NMXAudio 是 FreeBSD HD Audio 移植；没有 N 卡也可用 `sudo ./install.sh --audio-only` 单独安装音频）。所以装完后 `/Library/Extensions` 里会多出 NMXAudio，属于正常。本实验 `EFI-NullMoth` 不含 SimpleHDA，可与 NMXAudio 共存；若之后切回路线一 EFI（内含 SimpleHDA 1.0.3），两者二选一（路线一指南 §5.7）。
@@ -843,12 +847,29 @@ NullMoth 有一个白名单文件 `/Library/GPUBundles/nvmtl-allow.txt`（root �
 *
 !WindowServer
 ```
-含义：`*` 允许所有进程看到该设备；`!WindowServer` 排除 WindowServer（headless 模式下由驱动代码另行排除）。它**始终生效**，某进程不在此列就看不到 NVIDIA Metal 设备。
+含义：`*` 允许所有进程看到该设备；`!WindowServer` 表示仅在 N 卡已 armed 时允许 WindowServer（在无头模式下因为 N 卡不 arm 而不成立；真正挡住 WindowServer 的是代码里写死的 `debug.nvaccel_headless=1` 拒绝规则，见 `NVMTLDevice.m:785–787`）。该文件**在无头模式下始终生效**（`NVMTLDevice.m:790`），是控制“哪些进程能拿到 MX450 Metal 设备”的正确开关。
+
+- **注意另一个文件 `/Library/GPUBundles/nvmtl-gpu-policy.txt` 在无头模式下无效（2026-12-26 源码核查纠正旧文档）**：`NVMTLDevice.m:750–753` 规定只有 `debug.nmhybrid > 0`（混合桌面模式）才读它；`nmhybrid` 关闭时直接对所有进程放行。所以不要指望用 `nvmtl-gpu-policy.txt` 给指定 App 分配 MX450——要么用 `nvmtl-allow.txt` 限制进程，要么让 App 自己在设置里选 Metal 设备。
 
 - 文件名是固定的，必须在 `/Library/GPUBundles/`。
 - 修改需要 `sudo`；改之前先备份：`sudo cp /Library/GPUBundles/nvmtl-allow.txt ~/Desktop/nvmtl-allow.txt.bak`。
-- 语法：每行一个规则，`*` 全部，`!进程名`（如 `!WindowServer`）表示仅 armed 时排除，`-进程名` 表示拒绝，普通名字表示允许；按进程名精确匹配（`getprogname()`），不能用 bundle id、通配、前缀；解析遇到第一条匹配即生效；文件不可读会导致设备不暴露。
-- **不建议新手改**；如果改错了导致 GPU 消失，把它恢复为上面的默认两行（或删除文件后重装/重启让驱动重建）并重启。若某应用崩溃（比如 Adobe），也可考虑用它把该应用排除出 N 卡列表，而不是卸载整个驱动（需自行查文档/实验）。
+- **语法（2026-12-26 按 v3.4.1 `NVMTLDevice.m:777–815` 源码逐行纠正旧说明）**：
+  - 读取文件后从上往下逐行判断；`#` 开头与空行忽略；按进程可执行文件名精确匹配（`getprogname()`，不能填 bundle id、中文显示名或通配符）。
+  - `-进程名`（如 `-WindowServer`、`-Safari`）：**拒绝**该进程（命中立即拒绝；不命中继续看下一行）。所以**把 `-进程名` 写在 `*` 上面就是黑名单模式**：只禁掉列出的进程，其余应用正常可用。
+  - 进程名 或 `*`：**允许**。第一条命中的允许规则生效并停止读取。
+  - `!进程名`（如默认文件里的 `!WindowServer`）：含义是**“仅当 N 卡已 armed（`debug.nvaccelfb` 为 1，即有 N 卡显示器在输出）时才允许该进程”**，**不是“排除”**（旧教程写错了）。在无头模式下 N 卡从不 arm，所以 `!WindowServer` 这条规则永远轮不到也不会放行；真正阻止 WindowServer 用 N 卡的是驱动在代码里写死的检查（`debug.nvaccel_headless=1` 时 WindowServer 无条件拒绝），非常安全。
+  - **文件里没有任何允许规则命中**（例如只写了 `-Foo` 却没写 `*` 或白名单进程名）→ 所有未命中进程都**拿不到 N 卡设备**；文件不可读也同样拒绝所有普通进程。
+- **实用例子**：
+  - 只禁某个容易崩溃的 App（黑名单）：
+    ```text
+    -SomeAppName
+    *
+    ```
+  - 只允许指定 App 用 MX450（白名单，**不写 `*`**）：
+    ```text
+    blender
+    ```
+- **不建议新手改**；如果改错了导致 N 卡设备在 App 里消失，把它恢复为默认的 `*` 和 `!WindowServer` 两行（或删掉文件后重跑 `install.sh`）并重启。
 
 ### 10.4 日常注意
 
@@ -887,7 +908,7 @@ NullMoth 有一个白名单文件 `/Library/GPUBundles/nvmtl-allow.txt`（root �
 |---|---|
 | F12 菜单里没有 U 盘 | 换 USB 口（优先机身 USB-A 2.0 口）；确认 U 盘是 FAT32 且有 `\EFI\BOOT\BOOTx64.efi`；BIOS 里 Fast Boot/Secure Boot 是否关闭；U 盘分区表如果是 GPT 且固件挑剔，可试 DiskGenius 转 MBR（本机通常 GPT 可以） |
 | 选 U 盘后黑屏/回到 Windows | 确认选的是 `UEFI: <U盘>` 项；重新从 Windows 复制 EFI（可能 U 盘文件损坏）；检查 U 盘质量（假 U 盘） |
-| 进了 OpenCore 菜单但找不到 `Recovery`/`macOS Base System` | 菜单里按 **空格** 显示辅助条目；确认 `K:\com.apple.recovery.boot\` 里确实有 `BaseSystem.dmg` 与 `BaseSystem.chunklist`（文件名大小写不要改）；确认它们在 FAT32 分区根目录；换 U 盘/重新格式化 |
+| 进了 OpenCore 菜单但找不到 `Recovery`/`macOS Base System` | 菜单里按 **一次空格** 显示隐藏的辅助条目，然后选中回车；确认 `K:\com.apple.recovery.boot\` 里确实有 `BaseSystem.dmg` 与 `BaseSystem.chunklist`（文件名大小写不要改）；确认它们在 FAT32 分区根目录；换 U 盘/重新格式化 |
 | 选 Recovery 后 `OCB: LoadImage failed` / `Failed to retrieve boot file from DMG` | 镜像文件在 U 盘上损坏或 U 盘有问题；重新复制 `BaseSystem.dmg`（Windows 上先核对 SHA-256 `edddd0d5…a62fe18e`），或换 U 盘；U 盘插机身后部/直连口 |
 | 启动停在 `OCB: ...` 或卡很久读镜像 | U 盘慢或接口问题；换 USB 口/换 U 盘；等 2–3 分钟 |
 | 手工 U 盘路线反复失败，想要图形化备选 | `软件\Windows\1401-Windows-3.4.1.zip` 是 NullMoth 项目提供的 Windows 图形化安装盘制作工具（详细步骤见 §5.9 方法二：解压后以管理员运行 `1401.exe` → Check this PC → Build the Mac setup → Your BIOS steps → Create the macOS stick；需 ≥4 GB U 盘与联网）。它基于 OpCore-Simplify 生成**它自己的** OpenCore 配置，**不是**本教程的 `EFI`/`EFI-NullMoth`；请把它当独立备选路线，不要与本教程的 EFI 混用或互相覆盖 |
@@ -901,7 +922,7 @@ NullMoth 有一个白名单文件 `/Library/GPUBundles/nvmtl-allow.txt`（root �
 | 不知道选哪个磁盘 / 怕选错 | 记下目标分区大小（如 100 GB）与卷标，在磁盘工具里只选它抹掉；内置盘上带 `Microsoft`/`EFI`/`Windows` 字样的都别碰；宁可拔掉其它无关存储 |
 | 停在 `EXITBS:START` / 各种 panic | 与路线一 EFI 有关，先看 `EFI-使用说明.md` §6；重启重选；检查 BIOS 设置（CSM off、Above 4G on） |
 | 安装阶段卡在 `PCI configuration end` | 先确认 BIOS：Above 4G Decoding = On、CSM = Off、VT-d 关闭（§4.2），重启再试；仍卡住时，在 Windows 里改 U 盘上的 `K:\EFI\OC\config.plist`：先备份 `config.plist`（§11.6 第 2 步），用记事本找到 `Booter` → `Quirks` 里的 `<key>ResizeAppleGpuBars</key>`，把紧跟的 `<integer>-1</integer>` 改成 `<integer>0</integer>` 保存，再运行 `"D:\Desktop\黑苹果\软件\Windows\ocvalidate.exe" "K:\EFI\OC\config.plist"`（应输出 `No issues found.`）后按 §5.6 重试；系统装好后把这个值改回 `-1` |
-| 安装中途重启后菜单没有 `macOS Installer` 回来 | 菜单按空格；选 `macOS Installer` 或继续的卷；不要选 `EFI-route1` 里的任何东西（它不是系统） |
+| 安装中途重启后菜单没有 `macOS Installer` 回来 | 菜单按一次空格显示辅助项；选中 `macOS Installer` 按回车；不要选 `EFI-route1` 里的任何东西（它不是系统） |
 
 ### 11.3 切换到 `EFI-NullMoth` 后、装驱动之前就进不了桌面
 
@@ -923,7 +944,8 @@ NullMoth 有一个白名单文件 `/Library/GPUBundles/nvmtl-allow.txt`（root �
 | 一直黑屏但能听到系统声音/或能看到鼠标 | AMFIPass/AMFI 未正确生效，WindowServer 无法加载 NVMTLDriver（有鼠标黑屏） | 确认 `kmutil showloaded --list-only \| grep -E 'AMFIPass|AMFIAnchor'` 都有；确认 boot-args 包含三项 AMFI 参数；确认 csr 0x0A43 生效（`csrutil status`）；确认 `/Library/GPUBundles/NVMTLDriver.bundle` 存在；重启；看日志里是否 “mapping process is a platform binary” |
 | 黑屏/白屏卡在登录前（无 panic） | GPU 启动挂起（GSP 未起） | 等 3 分钟；不行就 `-nvoff`/回退；日志里查 `nvrm`/`gsp` 错误 |
 | 只有 Intel，没有 MX450 | NVRM 没加载或 PCI 匹配失败 | 检查 1) `kmutil showloaded --list-only \| grep -i nullmoth` 有没有 4 行；2) `csrutil status` 和 `nvram boot-args`；3) `system_profiler SPDisplaysDataType`；4) 确认 EFI 的 DeviceProperties 里没有 MX450 的 `disable-gpu`（可用 `plutil -p` 或看文件）；5) 确认安装驱动时允许了扩展并重启；6) `log show` 里 NVRM 的报错 |
-| 装驱动时 `CHECK=1` 报 `test kernel collection build failed` / `AppleCentauriManager` → `AppleEmbeddedPCIE`；或实装阶段中止 | WhateverXe-Graphics 的 3 个 `AppleIntelTGL*` kext（在 `/Library/Extensions`）与 NullMoth 的 4 个 kext 同处一个 AuxKC 被 #649 报告为不可行；`install.sh` 会把 `/Library/Extensions` 的 kext 全量放进集合。**注意**：`CHECK=1` 用 repository 模式且只核对 4 个 NullMoth ID，很可能**静默 PASS**（不检查旧集合 kext 丢失）；实装阶段才用 `kexts_lost` + `-p` 全量重试，若依赖错误复现则 `die` 并回滚旧 AuxKC，但 setup 已加入 EFI 的 `NMTrust.kext` / `Tools/NullMothSafe.efi` 不回滚 | **不要硬装**：保留 WhateverXe 核显加速，等两栈共载的正式方案；把报错/机器信息报给 NullMoth。不要用 1401 的“开启 Intel Xe 图形”或“关闭”，不要手工全量 `kmutil create -p`，不要用 `-x` 只列 4 kext 硬跑（见 §8.2 预检说明）。若已实装失败：用备份还原 `EFI-NullMoth\OC`（或手动移除 `NMTrust.kext`/`Tools/NullMothSafe.efi` 与相关条目），并确认旧 AuxKC 已由脚本回滚 |
+| 装驱动时 `CHECK=1` 报 `test kernel collection build failed` / `AppleCentauriManager` → `AppleEmbeddedPCIE`；或实装阶段中止 | 3.4.1 官方 `install.sh` 不带 `-L` 且带 `-B -S`（`#649` 的手动报错命令带了 `-L` 排除 SystemKC，见 §8.2）；若真在 26.7.5 复现依赖错误，说明该 KDK/SystemKC 组合下解析仍异常。`CHECK=1` 只核对 4 个 NullMoth ID（不查旧集合丢失，但能看到 `kmutil` 本身是否报错）；实装阶段有 `kexts_lost` + `-p` 全量重试，失败则 `die` 并回滚旧 AuxKC（若用 1401 代装，setup 已加入 EFI 的 `NMTrust.kext` / `Tools/NullMothSafe.efi` 不回滚） | **不要硬凑参数**：不要用 1401 的“开启 Intel Xe 图形”或“关闭”，不要用 `-x` 只列 4 个 N 卡 kext（会挤掉核显 `AppleIntelTGL*`），不要加 `-L`（会排掉 SystemKC）。若是 KDK 报错可试 `--kdk`；若需验证共载，按 `MX450-NullMoth-魔改可行性研究.md` §4.1 第 5 条 用带 `-B -S`、无 `-L`、`-p` 列全 `$EXT` 的参数输出到临时文件并 `kmutil inspect` 确认两栈都在。若已用 1401 代装失败：用备份还原 `EFI-NullMoth\OC` 并确认旧 AuxKC 已由脚本回滚 |
+| 4 个 NullMoth kext 都加载了，但系统只有 Intel、没有 N 卡 Metal，或每次开机要等约 90–100 秒 | 查日志是否 `heads 0 connectors 0` + `getDisplays: none`（v3.4.1 `nvrm-fb.cpp:1302` 在 `n == 0` 提前 `return false`，未写 `connected-displays` 也未清 guard，见 `MX450-NullMoth-魔改可行性研究.md` §3）；或核显只有固件 framebuffer、没有 Metal 加速器（`headlessDisplayOwner` 的 `other` 为 false，如屏蔽了 `IONDRVSupport` 或 WhateverXe 没加速成功） | 先确认 `ioreg -c IOFramebuffer` 里 Intel 侧有带 `MetalPluginName` 的加速器、`Kernel.Block` 没屏蔽 `IONDRVSupport`；若核显 Metal 正常而日志确为 `getDisplays: none`，按 `MX450-NullMoth-魔改可行性研究.md` §3.4 / §4.3 只重编 `NVRMFB.kext` 打 `n == 0` 补丁即可修复启动延时并快速放出无头 Metal |
 | 提示扩展被阻止 / 安装脚本说需要重启 | kext 未获批准 | 系统设置 → 隐私与安全性 → 允许；再重启；不行检查 `sudo kmutil showloaded` 与 `/Library/Extensions` 里的 kext |
 | 桌面闪烁、撕裂 | 合成/拷贝路径问题 | 加 `-nvrmnoflip` 重启试 |
 | 某些应用崩（Premiere/AE/Photoshop 等） | NVMTL 驱动与这些应用的兼容问题（已知 #339/#766 等） | 不用这些应用跑 N 卡，或把该进程排除出 N 卡列表（§10.3，需自测），或卸载驱动；不要用于正式工作 |
@@ -932,6 +954,9 @@ NullMoth 有一个白名单文件 `/Library/GPUBundles/nvmtl-allow.txt`（root �
 | 想确认 OpenCore 参数有没有生效 | — | 在 macOS 终端 `nvram boot-args`；macOS 显示的 boot-args 是本次启动 OpenCore 写入的；`nvram -p \| grep -i csr` 看 0x43 0x0A…；`csrutil status` |
 
 ### 11.5 恢复模式/安全模式/用 1401 的救急
+
+> **【2026-12-26 重要勘误：OpenCore 的 Space 不能改 boot-args】**
+> OpenCore 内置 Picker（核对 1.0.5 源码 `BuiltinPicker.c`）里按 **Space 的唯一作用是显示/隐藏辅助条目**（Recovery、Reset NVRAM 等），**没有按 Space 编辑 `boot-args` 的功能**（那是 Clover 的功能）。并且本机两套 EFI 的 `config.plist` 都把 `boot-args` 放在 `NVRAM.Delete` 里，OpenCore 每次开机都会在进菜单前用 `config.plist` 的值覆盖 NVRAM——所以在 macOS 里用 `sudo nvram boot-args="..."` 改参数**下次重启也会失效**。改 `boot-args` 请一律走下面 §11.6 的方法；清卡死的 NVRAM 计数可在 OpenCore 按一次空格显示辅助项后选 `Reset NVRAM` 按回车。
 
 - **安全模式**：开机进 OpenCore 菜单后，按住 **Shift** 选择 macOS 启动（OpenCore 支持以安全模式启动；据 1401 脚本注释，安全模式不会加载这些第三方驱动）。可用来进入系统后卸载驱动或改配置。
 - **1401 的启动菜单工具**（仅当用 1401 app 安装/或手动把工具加进 EFI 时存在）：
@@ -1004,8 +1029,8 @@ NullMoth README 的通用 OpenCore 表写着 `Kernel → Block: com.apple.iokit.
 2. 开机按 F12 进 BIOS 启动菜单前，先插 U 盘；但 EFI 文件夹还在 U 盘上，所以先**进 Windows**（F12 选内置盘 Windows Boot Manager），插 U 盘。
 3. 在资源管理器里：`K:\EFI` 改名为 `K:\EFI-NullMoth`，`K:\EFI-route1` 改名为 `K:\EFI`。
 4. 重启 F12 选 U 盘 → 进 OpenCore → 选 macOS Tahoe。
-   - 注意：此时 `/Library` 里的 NullMoth 驱动还在，但路线一 EFI 没有 `nvfb=1 nvaccel=1` 等参数，NullMoth 不会启用（按 NullMoth 文档，驱动需要这些 boot-args 才启动）。一般能正常进桌面。
-   - 若仍异常，在 `K:\EFI\OC\config.plist` 的 `boot-args` 末尾加 `-nvoff`（§11.6）后再启动。
+   - **【2026-12-26 源码复核修正】注意：换到路线一 EFI 后 `NVRM` 主 kext 仍然会去跑，不是完全不启用！** 旧说明写“没有 `nvfb=1 nvaccel=1` 就不会启用”只对了一半：缺这两个参数确实会让 **`NVRMFB`（`nvrm-fb.cpp:3252`）和 `NVAccel`（`nvrm-accel.cpp:868`）拒绝启动**（屏幕桌面仍在核显上，一般能正常进桌面），但 `NVRM` 主 kext **既不读 `disable-gpu`**（那是 WhateverGreen 调 Lilu 的机制，而路线一 EFI 根本没加载 WhateverGreen），也不检查 `nvfb=1`——它照样会匹配 MX450、初始化 RM、等 10 秒 `nvrmsettle`、跑 `go(2)` 并给 NVRAM `nullmoth-nv-starts` **加 1**（有累计触发启动守卫自锁的风险）。
+   - **想彻底关掉整套 N 卡驱动（含 `NVRM` 主 kext）**：最稳是在切走 `EFI-NullMoth` **之前**先运行 `sudo bash nvcard.sh off` 设置 NVRAM `nullmoth-remove`（它不在 `NVRAM.Delete` 里，切到路线一后依然生效；脚本见补丁包 `MX450-补丁包\scripts\nvcard.sh`）。若已经在路线一下，直接**在 Windows 里给 `K:\EFI\OC\config.plist` 的 `boot-args` 末尾加 `-nvoff`**（§11.6）再启动——注意路线一的 `csr-active-config=0x0803` 比 `0x0A43` 少了 `0x40`（`CSR_ALLOW_UNRESTRICTED_NVRAM`），在路线一里用 `nvram` 命令或 `nvcard.sh` 写删 NVRAM 可能被 SIP 拒绝，Windows 改 `config.plist` 必定生效。
 5. 能进系统后，按 §12.3 卸载驱动，再决定是否继续用路线一。
 
 > 如果 Windows 也进不去（极少：EFI 分区/文件系统被误操作），从主板 F12 选内置盘 Windows Boot Manager 应当始终能进；若 U 盘上 FAT32 损坏，把文件在电脑上备份后重新格式化 U 盘并复制。
@@ -1015,6 +1040,12 @@ NullMoth README 的通用 OpenCore 表写着 `Kernel → Block: com.apple.iokit.
 1. 在 Windows 下按 §11.6 在 U 盘 `EFI\OC\config.plist` 的 boot-args 末尾加 `-nvoff`（或 macOS 下改）。
 2. 启动（用 `EFI-NullMoth` 也可以）：NullMoth 文档称 boot guard 看到 `-nvoff` 后驱动不启用，可进系统。
 3. 进系统后按 §12.3 卸载驱动，再把 `-nvoff` 删掉/恢复 `EFI-route1`。
+4. **替代软开关**：在 `EFI-NullMoth`（`csr-active-config=0x0A43`）桌面下也可以执行 `sudo bash MX450-补丁包/scripts/nvcard.sh off`（写 `nullmoth-remove`），跨重启保持关闭且不动 `boot-args`；要恢复用 `nvcard.sh on`。
+
+> **📘 2026-12-26 新增完整资料**：
+> - **详细上手教程**：`MX450-补丁与上手教程.md`（分阶段从零到能用、核显 Metal 硬门禁、AuxKC 双安装器接力、补丁版验收清单与 FAQ）；
+> - **拿来即用的补丁包**：`MX450-补丁包\`（`patches/` 补丁、`prepatched/` 预打补丁源码、离线一键编译脚本、AuxKC 预演/诊断/`nvcard.sh`/`nmtrust_amfi.sh` 工具脚本，详见其内 `README.md`）；
+> - **离线源码与固件**：`MX450-离线源码与固件\`（v3.4.1 源码、OGKM 620.70.06 头文件、GSP 固件载体 `.run`、官方二进制包，含哈希清单）。
 
 ### 12.3 卸载 NullMoth 驱动（在 macOS 里）
 
@@ -1093,7 +1124,7 @@ cd ~/Downloads/macOS
 tar -xzf nullmoth-nvidia-3.4.1.tar.gz
 cd pkgroot
 shasum -a 256 -c SHA256SUMS
-sudo env CHECK=1 ./install.sh   # 只写 /var/tmp 临时目录；可能静默 PASS，不代表 #649 共载不会发生；先备份 EFI 与 AuxKC；报 AppleIntelTGL*/AppleCentauriManager 就停（§8.2）
+sudo env CHECK=1 ./install.sh   # 只写 /var/tmp 临时目录；只核对 4 个 com.nullmoth.*（不查 kexts_lost），可验证 kmutil/KDK 能否建测试集合；先备份 EFI 与 AuxKC（§8.2）
 sudo ./install.sh
 sudo shutdown -r now
 # 重启并允许扩展后：
@@ -1193,6 +1224,7 @@ EFI-NullMoth/
 - 所有软件的具体来源 URL、版本、大小与 SHA-256 对照：`软件\README-软件清单.md`；下载日期 2026-12-24（`IntelSSTDMIC-1.0.8-RELEASE.zip` 为 2026-12-25 晚补充）。
 - 1401 的 Windows README（`https://github.com/nullmoth/1401`）：说明 1401-Windows 通过 OpCore-Simplify 生成自己的 OpenCore 并写 macOS 安装 U 盘，以及 `NullMoth` 文件夹/`1401-Mac` 的配合方式。
 - 1401 项目只读评估（2026-12-25 追加，详见 `未适配项-尝试记录.md` §2.13）：1401 v3.4.1（2026-12-09，PolyForm Noncommercial）；`docs/HOW-IT-WORKS.md`、`TROUBLESHOOTING.md`、`COMMUNITY-DRIVERS.md`；Windows 引擎 `p1401/` 的 `intel_gpu.py`（9A49 钉死 WhateverXe 0.8.7 + AMFIPass Mod）、`panel_guard.py`/`devicemap.py`（`QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS)` 只记录活动显示路径，不推断 MUX/未插端口走线）、`scan.py`（只写本机报告、不上传）、`usbwriter.py`（只写 USB 盘）；驱动仓库 `docs/CARD-SUPPORT.md`（Turing 物理验证 Pending；MX450 `1F97` 在 251 个 ID 表内但 `tested` 仅 `2D05`）、`docs/IGPU-SUPPORT.md`（Tiger Lake WhateverXe 0.8.7 在 macOS 26 首次登录报告 24/31，“open gap”）、`docs/HYBRID-LAPTOPS.md`（“It has not run on a hybrid laptop”）；issues：1401 #102/#7/#241/PR #179、驱动 #649/#555/#673/#636、WhateverXe #210/#148/#158/#157/#240/#387；以及本地解包的 1401 3.4.1 源码与 `install.sh`（只读、未执行）。
+- **MX450 与 NullMoth 源码级魔改专项研究（2026-12-26 新增）**：详见独立报告 **`MX450-NullMoth-魔改可行性研究.md`**。对 `v3.4.1` tag（`f2ca179b`）精确源码逐行核对（`nvrm-fb.cpp:1300–1343`、`nvrm-accel.cpp:456–595`、`NVRM.cpp:1158–1278`、`nvrm_off.h`、`nvrm_startup_policy.h`、`install.sh` 的 `kpath`/`kexts_lost`/`NMTrustList`/`lastgood.sh`/`bootguard.sh`，以及 WhateverXe-Graphics `tools/auxkc.sh`、`kmutil(8)` man page、`#800`/`#636`/`#104`/`#169`/`#159`/`#672`/`#494` 与 HP ProBook 440 G8 `1F97` 独立仓库），纠正了本节旧版对 `#649` 共载必败的推断，给出只改 `NVRMFB.kext` 一个文件的 `n == 0` 无头补丁、`fb_build.sh` 单 kext 编译部署步骤及 AMFI/NMTrust 共存路径。全程只读，未执行任何下载的二进制或安装脚本。
 - SimpleHDA 1.0.3（`laobamac/SimpleHDA` release `v1.0.3`，Tahoe 归档 `SimpleHDA-Tahoe-v1.0.3-RELEASE.zip`）：Tahoe 上恢复 AppleHDA 600.2/DSP、与外部 AppleALC 协作（AppleALC 负责控制器/编解码器/layout/pin，SimpleHDA 负责骨架与 DSP）；`shdaid` > `alcid` > layout-id；`-shdaoff` 关闭。社区先例：Mou7s RedmiBook 16 2024（AppleALC 1.9.8 layout-id=13 + SimpleHDA 1.0.2，BOE 0x09E5 2560×1600 120Hz）、williamalexanda RedmiBook Pro 15 2021（Lilu→AppleALC→SimpleHDA，`alcid=38`）。本套件未在真机验证音频（`verification.json` 的 `hardware_audio_verified=false`）。
 - IntelSSTDMIC 1.0.8（`qqaoshi888/IntelSSTDMIC` release `1.0.8`，2026-12-21，资产 `IntelSSTDMIC.kext.zip`）：把 Intel SST cAVS（`8086:A0C8`）上的 DMIC 阵列经 SimpleHDA + AppleHDA 的输入引擎接入系统，供内置数字麦克风使用；上游只在 Tahoe + SimpleHDA + AppleALC layout 13 的 Realtek 机型（X1 Carbon Gen 10，ALC287）验证，本机 CX11970 codec 未验证。2026-12-25 晚加入路线一（`-sstdmiclayout=1`），详见路线一指南 §5.12。
 - VoodooI2C PR #586 补丁与 Linux `i2c-designware` 的 `spt_i2c_info`：Tiger Lake-LP（`0xA0E8–0xA0EB`）用 120 MHz / SDA hold 230 ns、不设 SCL/SDA falling time；TGL-H 用 133 MHz / 42 ns / 171 / 208 ns。本机 PCH 为 TGL-LP（I2C1=0xA0E9），据此尝试改 `VoodooI2C.kext` 的 `VoodooI2CPCITigerLakeController` 计时（未改签名二进制，只改未签名的 Info.plist）。**但** VoodooI2C 2.9.1 的 `getBusConfig()` 随后会用 ACPI `SSCN`/`FMCN` 覆盖（本机 DSDT `_SB.PC00.I2C1` 的 `If (USTP)` 内有定义，返回 GNVS 字段），Info.plist 值是否生效要看 `BusConfig` 五值（路线一指南 §5.6）。另外本地 VoodooI2C 二进制是 amirr EFI 分发的第三方/Dortania CI 构建（commit 未核实，哈希与官方 v2.9.1 / Dortania 2134ba8 / lz-300 都不同），Info.plist 只有一个 `TigerLake` personality（LP 匹配 + H 时序写在一起；上游 master 已拆成 LP/H 两个 personality）。

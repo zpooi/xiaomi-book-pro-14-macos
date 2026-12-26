@@ -1,0 +1,22 @@
+--- a/kexts/NVRMFB/fb/nvrm-fb.cpp
++++ b/kexts/NVRMFB/fb/nvrm-fb.cpp
+@@ -1299,7 +1299,18 @@
+         FBLOG("declareEventInterest ok (dpy-changed | dynamic-dpy-connected | flip-occurred)");
+     if (gNDpy < 0) {
+         NvU32 n = 0; NvKmsKapiDisplay handles[NVKMS_KAPI_MAX_CONNECTORS * 2];
+-        if (!fKms->getDisplays(fDev, &n, NULL) || n == 0) { FBLOG("getDisplays: none"); return false; }
++        if (!fKms->getDisplays(fDev, &n, NULL)) { FBLOG("getDisplays call failed"); return false; }
++        if (n == 0) {
++            // mx450-patch-headless-n0: muxless headless dGPU; NVKMS enumerated and reports zero display handles.
++            // Publish 0 on THIS NVRMDisplay nub so nvrmNoDisplayAnywhere() and headlessNoDisplayHere()
++            // both see enumerated, display-free lists, and clear the boot guard so this headless start
++            // counts as good. Do NOT touch gNDpy: it must stay < 0 so sibling nubs (published serially
++            // with waitQuiet) also enter this block and publish connected-displays on their own nub.
++            if (getProvider()) getProvider()->setProperty("connected-displays", (unsigned long long)0, 32);
++            fbGuardCleared("NVKMS enumerated zero display handles on a headless GPU");
++            FBLOG("ENUMERATED: 0 connected display(s) of 0 handle(s) -- headless nub");
++            return false;   // NVRMFB still refuses to start a display head
++        }
+         if (n > sizeof handles / sizeof handles[0]) n = sizeof handles / sizeof handles[0];
+         if (!fKms->getDisplays(fDev, &n, handles)) return false;
+         FBLOG("getDisplays: %u handle(s); this GPU has %u heads and %u connectors",

@@ -1,0 +1,95 @@
+【Git 仓库版特别说明：为什么仓库里没有那 4 个大文件？】
+仓库里本目录只放了 `SHA256SUMS.txt`、本说明和一键获取脚本 `fetch_offline_files.sh`。
+原因：`.run` 单文件约 525 MiB，超过 GitHub 普通文件 100 MB 上限；放进 Git LFS 又会占满免费 LFS 配额。
+4 个文件的 SHA-256 与上游官方发布完全一致（其中两个源码 tar.gz 就是 GitHub tag 归档原文件），
+直接运行下面这条命令即可自动下载/复用并严格校验 4 个文件（在仓库根目录执行）：
+
+    bash MX450-离线源码与固件/fetch_offline_files.sh
+
+它会：
+  1) 从官方地址下载 v3.4.1 源码、OGKM 620.70.06 头文件、NVIDIA 620.70.06 .run（约 525 MiB，只当固件数据）；
+  2) 优先直接复制本仓库 `软件/macOS/nullmoth-nvidia-3.4.1.tar.gz`（Git LFS，已随仓库下载）作为第 4 个文件，省去重复下载；
+  3) 逐个核对本目录 `SHA256SUMS.txt`，全对才结束。
+脚本跑完后，你可以直接用 `MX450-离线源码与固件` 作为 `build_nvrmfb_offline.sh --offline` 的目录，
+或者把整个目录拷到 FAT32 U 盘按主教程《MX450-补丁与上手教程.md》§1.4 操作。
+
+--------------------------------------------------------------------------------
+
+MX450 无头 Metal 实验 —— 离线源码与固件目录（说明）
+=====================================================
+
+在作者本地这个目录刻意放在 `MX450-离线源码与固件\`，而不放进 `软件\`，
+原因是 `软件\SHA256SUMS.txt` 与旧教程的文件计数固定，动 `软件\` 会让旧校验脚本报错。
+本目录自带一份 `SHA256SUMS.txt`，4 个大文件都已经在 Windows 侧逐字节核对过官方/发布哈希。
+
+【四个文件分别是什么、干什么用】
+
+1. nvidia-macos-driver-3.4.1-src.tar.gz   (7,506,494 字节)
+   SHA-256: 2cf6c23a29886dd0a316570d057e8704f6d3e7185f6352ed7ec17aabdaa5f7ab
+   - NullMoth/nvidia-macos-driver 官方 v3.4.1 源码 tag（不是 main 分支，main 的行号会变）。
+   - 补丁就打在这里面的 kexts/NVRMFB/fb/nvrm-fb.cpp 第 1302 行。
+   - 解压后目录名：nvidia-macos-driver-3.4.1
+
+2. open-gpu-kernel-modules-620.70.06.tar.gz   (25,313,739 字节)
+   SHA-256: bc9fa156dcdc5e0ed19c3c9ea70cfe2b8c9a0fdc415426af1ba5c3a1f9a7238d
+   - NVIDIA 官方 Open GPU Kernel Modules 620.70.06 源码（OpenRM 内核接口头文件来源）。
+   - 编译 NVRMFB 时通过环境变量 OGKM=<解压目录>/open-gpu-kernel-modules-620.70.06 传入，
+     只用它的 src/nvidia-modeset、src/common 头文件，不需要先编 NVIDIA RM。
+   - 解压后目录名：open-gpu-kernel-modules-620.70.06
+
+3. NVIDIA-Linux-x86_64-620.70.06.run   (549,763,565 字节)
+   SHA-256: 29118e3abd08c07559bcca3d9c76238d039490af0362a2e5bcfcbe7204afd4b1
+   - ★★★ 重要：这个 .run 永远不要在 Windows 或 macOS 上直接执行（不要双击、不要 bash xxx.run、
+     不要 sudo ./NVIDIA-Linux-...run、不要加 -x 运行它的自解包器）！★★★
+   - 它不是要运行的安装程序，而只是“NVIDIA GSP 固件原料的载体”。NullMoth 的 fw_fetch.sh
+     会用 `tail -n +$SKIP ... | dlss/nm_unzstd | tar -x` 把压缩载荷解开，只抽出 4 个固件文件：
+         gsp_tu10x.bin   (SHA-256 前缀 92af243e…，Turing GSP 固件，MX450 1F97 用的就是它)
+         gsp_ga10x.bin   (SHA-256 前缀 26a32926…)
+         ucodes_tu10x.bin (SHA-256 前缀 db482009…)
+         ucodes_ga10x.bin (SHA-256 前缀 b8f3d94d…)
+     每个抽出来的固件文件也会单独核对固定 SHA-256，全对才复制进 /Library/NullMoth/nvfw/。
+   - 为什么要手动备好它：在 macOS 里装 NullMoth 时若 /Library/NullMoth/nvfw 还没有固件，
+     install.sh 会调 fw_fetch.sh，默认从 https://download.nvidia.com 下载 550 MB 的它。
+     提前备好并传 NULLMOTH_FW_RUN=<绝对路径>，就能全程离线安装。
+   - 为什么要显式传 NULLMOTH_FW_RUN：install.sh 第 221–228 行会先把整个安装包复制到
+     /var/tmp/nullmoth-package.XXXXXX/pkgroot 私有副本并在那里运行。这时包所在目录的“上一级”
+     是 /var/tmp 下的临时目录，不是 U 盘！所以把 .run 放在包旁边的普通目录里它找不到。
+     最稳办法：传给 install.sh 时加环境变量
+         sudo env NULLMOTH_AI=0 NULLMOTH_FW_RUN="$HOME/NullMothWork/NVIDIA-Linux-x86_64-620.70.06.run" ./install.sh
+     或者提前把它拷到 ~/Downloads/ 或 /Users/Shared/（fw_fetch.sh 会自动搜索这两个目录）。
+   - ★ 绝对不要把 .run 放进 pkgroot 目录里面！pkgroot 是多一个文件都会被 sums_complete.sh
+     拒绝的受控目录。
+
+4. nullmoth-nvidia-3.4.1.tar.gz   (189,804,043 字节)
+   SHA-256: 10919508bb2e3927e638f90b7b9e95af4aff96107fbd0821dea4c68866d55e2e
+   - 官方发布的 NullMoth 3.4.1 完整二进制安装包（和 软件\macOS\nullmoth-nvidia-3.4.1.tar.gz 是同一份，
+     特意再备一份在这个离线目录，保证 build_nvrmfb_offline.sh 只需要 --offline 这一个目录就能跑）。
+   - 解压后顶层目录固定是 pkgroot（里面有 install.sh、uninstall.sh、SHA256SUMS、sums_complete.sh、
+     Library/Extensions/{NVRM.kext,NVRMFB.kext,NVRMAGDC.kext,NMXAudio.kext}、
+     Library/NullMoth/kexts/{26/NVAccel.kext, NMTrust.kext, ...}、Library/GPUBundles/NVMTLDriver.bundle 等）。
+
+【怎么用 U 盘搬运（强烈建议在 macOS 里操作）】
+- 本目录总共约 770 MB，最大单文件 .run 是 550 MB，远小于 FAT32 的 4 GB 单文件上限，
+  可以原样把整个 `MX450-离线源码与固件` 文件夹复制到 FAT32 启动 U 盘根目录。
+- 到了 macOS 之后：
+  * 不要把 tar.gz 直接在 FAT32 U 盘上解压，也不要在 U 盘上直接跑 install.sh
+    （FAT32 不支持 Unix 权限、属主和符号链接，kext 权限会错，install.sh 还会拒绝 ACL 不安全的目录）。
+  * 正确做法：在 macOS 终端执行（假设 U 盘挂载在 /Volumes/MACUSB，以实际为准）：
+        mkdir -p ~/NullMothWork
+        cp /Volumes/MACUSB/MX450-离线源码与固件/*.tar.gz ~/NullMothWork/
+        cp /Volumes/MACUSB/MX450-离线源码与固件/*.run ~/NullMothWork/
+        cd ~/NullMothWork
+        shasum -a 256 -c /Volumes/MACUSB/MX450-离线源码与固件/SHA256SUMS.txt
+    全部显示 OK 后，在 APFS 的 ~/NullMothWork 里解压并运行：
+        tar -xzf nullmoth-nvidia-3.4.1.tar.gz
+        # 此时得到 ~/NullMothWork/pkgroot
+- 解压后不要用 Finder 双击打开 pkgroot 文件夹进去翻文件！Finder 会往里面写 .DS_Store，
+  触发 sums_complete.sh 报 "STOP: SHA256SUMS does not list 1 file(s): .DS_Store" 而拒绝安装。
+  如果不小心用 Finder 打开过，安装前跑一遍：
+        find ~/NullMothWork/pkgroot -name .DS_Store -type f -delete
+  再重新运行 cd ~/NullMothWork/pkgroot && shasum -a 256 --strict -c SHA256SUMS --quiet && bash sums_complete.sh .
+
+【Windows 侧校验命令】
+PowerShell：
+  Get-FileHash "D:\Desktop\黑苹果\MX450-离线源码与固件\*.tar.gz" -Algorithm SHA256
+  certutil -hashfile "D:\Desktop\黑苹果\MX450-离线源码与固件\NVIDIA-Linux-x86_64-620.70.06.run" SHA256

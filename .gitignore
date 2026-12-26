@@ -6,3 +6,11 @@ desktop.ini
 # Recovery images are not included in Git (about 1.8 GB; see README / EFI-使用说明.md §3.3)
 macOS-Sequoia-15.8-Recovery/
 macOS-Tahoe-26.7.5-Recovery/
+
+# Large local installers (see README)
+Windows11-26H2-ISO/
+
+# MX450 offline archives (fetched/verified by MX450-离线源码与固件/fetch_offline_files.sh)
+MX450-离线源码与固件/*.tar.gz
+MX450-离线源码与固件/*.run
+MX450-离线源码与固件/*.part
