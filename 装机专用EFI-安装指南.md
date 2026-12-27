@@ -124,7 +124,7 @@ Get-BitLockerVolume
 2. 按 `Win + X` → **磁盘管理**（或 `Win + R` 输入 `diskmgmt.msc`）。
 3. 在下方图形视图里找到那块约 **476.94 GiB（512 GB）** 的磁盘（一般是“磁盘 0”），确认上面有 200MB EFI、16MB、148.83GB、979MB、326.94GB 这几段。
 4. 右键 **D:（软件）那一段（蓝色条）** → **压缩卷(H)...**：
-   - “输入压缩空间量(MB)”填 **`102400`**（即 100 GiB，想要宽裕点可填 `112640` = 110 GiB）。
+   - “输入压缩空间量(MB)”填 **`102400`**（即 100 GiB，想要宽裕点可填 `112640` = 110 GiB）。**（只有两个 16 GB U 盘时改为填 `122880` = 120 GiB，多出的 20 GiB 用来建临时 exFAT 分区放 pkg，见 §5.5）**
    - 点“压缩”。
 5. 压缩完成后，D: 右侧会出现一块**黑色的“未分配”空间**（约 100.00 GB / GiB 量级，磁盘管理里按 GiB 四舍五入显示）。
    - **到此立刻停手！** 绝对不要右键这块黑色区域“新建简单卷”，不要给它盘符，不要格式化成 NTFS/exFAT——**留成黑色“未分配”状态**交给 macOS 恢复模式里的磁盘工具去建 APFS。
@@ -142,7 +142,7 @@ Apple 官方 CDN 原版包（macOS Tahoe **26.7.5**，build **25G450**，sucatal
 - 大小（精确字节数）：**`18,389,700,804`** 字节（约 17.13 GiB / 18.39 GB，**远大于 FAT32 的 4GB 单文件上限**，所以装它的分区必须是 **exFAT**）。
 - 直链：
   `https://swcdn.apple.com/content/downloads/56/25/142-76409-A_12GDBACTIY/h1z8je5npxmtjlll9qr3pnc4gsm5b6dnmf/InstallAssistant.pkg`
-- **下载到 `D:`，不要下载到 `C:`**（`C:` 只剩约 33 GiB，下载加解压临时文件容易把 C 盘撑爆）。建议新建目录 `D:\Download`。
+- **下载到 `D:`，不要下载到 `C:`**（`C:` 只剩约 33 GiB，下载加解压临时文件容易把 C 盘撑爆）。建议新建目录 `D:\Download`。（只有两个 16 GB U 盘、按 §5.5 建了 20 GiB 临时 exFAT 分区时，请直接下载到该分区根目录，例如 `E:\InstallAssistant.pkg`——把下面命令里的 `D:\Download` 换成 `E:`，校验命令的 `--pkg` 路径同步改为 `E:\InstallAssistant.pkg`。）
 
 在 Windows PowerShell 里运行（`curl.exe` 是 Windows 10/11 自带的，支持断点续传；断了重跑同一命令即可继续）：
 
@@ -202,6 +202,7 @@ python -I -X utf8 D:\Desktop\黑苹果\装机专用工具\Verify-InstallAssistan
 > - OpenCore 引导器和 Recovery 要求放在 **FAT32** 分区上，才能被主板 UEFI 直接引导、被 macOS 恢复环境直接读取。
 > - `InstallAssistant.pkg` 有 **18.39 GB > 4 GB**，FAT32 **存不下单个超过 4GB 的文件**（`copy` 会报“文件过大”或 `0x800700DF`），所以必须放在 **exFAT**（或 NTFS，但 macOS Recovery 原生 `diskutil mount` 挂载 exFAT 最省事可靠）分区上。
 > - 另外：macOS Recovery **不会自动挂载 exFAT 分区**（Windows 下插着会自动分配盘符，Recovery 下要手动 `diskutil mount` 一下，见 §6.2，10 秒钟的事）。
+> - **只有两个 16 GB U 盘（没有 ≥32 GB 的盘）？** 18.39 GB 的 `InstallAssistant.pkg` 放不进 16 GB U 盘（实际可用约 14.9 GB）——请用 **§5.5** 的替代做法：U 盘 1 照常放 EFI + Recovery，pkg 放到内置硬盘上从 D: 多压缩 20 GiB 建出来的临时 exFAT 分区。
 
 ### 5.2 方案 B：只有一个 U 盘（≥ 32 GB，推荐 ≥ 64 GB）——单盘双分区
 
@@ -265,6 +266,50 @@ pkg 复制逻辑：先检查源文件精确等于 18,389,700,804 B → 复制到
    - `BaseSystem.dmg`
    - `BaseSystem.chunklist`
 3. 把校验通过的 `D:\Download\InstallAssistant.pkg` 复制到 U 盘 2（exFAT，卷标 `NMINSTALL`）的**根目录**，最终路径是 `<U盘2盘符>:\InstallAssistant.pkg`（18.39GB 复制到 USB2.0 U 盘可能要 20–40 分钟，建议插蓝色 USB 3.x 口，耐心等复制完成，**复制完后再安全弹出 U 盘**）。
+
+### 5.5 只有两个 16 GB U 盘（没有 ≥32 GB 的盘）时的替代做法
+
+`InstallAssistant.pkg` 是 18,389,700,804 B（17.13 GiB），而 16 GB U 盘实际可用只有约 14.9 GiB，**放不进任何一个 16 GB U 盘**。不用再买 32 GB 盘，两个 16 GB 盘依然够用——把 pkg 放到**从内置硬盘 `D:` 多压缩出来的 20 GiB 临时 exFAT 分区**里，装完再从 Windows 删掉它、把空间还给 D:：
+
+| 介质 | 用途 |
+|---|---|
+| **U 盘 1（16 GB，FAT32）** | 照 §5.4 用 `Copy-InstallEFI.ps1 -TargetDrive <U盘1盘符>: -WithRecovery -Run` 放 `EFI` + `com.apple.recovery.boot`（只占约 1.1 GB） |
+| **U 盘 2（16 GB）** | 可同样做成第二张 EFI + Recovery 启动盘当备份（可选，FAT32），或者留空 |
+| **内置硬盘临时 exFAT 分区（20 GiB，卷标 `NMINSTALL`）** | 放 `InstallAssistant.pkg`；安装时在 Recovery 里就是 `diskutil mount` 挂载的 `/Volumes/NMINSTALL`，用法与 §5.1 方案 A 里 U 盘 2 完全一样 |
+
+操作步骤（与前面章节的差异都已标出）：
+
+1. **压缩 D: 时多留 20 GiB**：按 §3.3 在磁盘管理里对 `D:` 压缩卷，填 **`122880`**（120 GiB）而不是 `102400`。压缩后 D: 可用空间约 22.6 GiB（若可压缩上限不到 122880 MB，按 §3.3 先临时停用页面文件/系统还原点再试）。此时 D: 后面有约 120 GiB 黑色未分配空间。
+2. **建 20 GiB 临时 exFAT 分区**：右键这块黑色未分配区域 → **新建简单卷** → 大小填 **`20480`** MB（20 GiB）→ 分配一个盘符（假设是 **`E:`**，以你机器实际分配的为准）→ 文件系统 **exFAT** → 卷标填 **`NMINSTALL`** → 完成。
+   - 建完后右侧还剩约 **100 GiB 黑色未分配空间**（正好给 `MacintoshHD`）——**对它仍然绝对不要“新建简单卷”、不要格式化**。
+3. **把 pkg 放到临时分区根目录**（把 `E:` 换成第 2 步实际盘符）：
+   ```powershell
+   curl.exe -L -C - --retry 5 --retry-delay 5 -o E:\InstallAssistant.pkg "https://swcdn.apple.com/content/downloads/56/25/142-76409-A_12GDBACTIY/h1z8je5npxmtjlll9qr3pnc4gsm5b6dnmf/InstallAssistant.pkg"
+   ```
+   校验（把 `--pkg` 路径改成 `E:\InstallAssistant.pkg`）：
+   ```powershell
+   python -I -X utf8 D:\Desktop\黑苹果\装机专用工具\Verify-InstallAssistantPkg.py --pkg E:\InstallAssistant.pkg --deep
+   ```
+   看到 `RESULT: PASS` 再继续。**已经下载到 `D:\Download\InstallAssistant.pkg` 且校验通过的**：不必重下，用资源管理器复制到 `E:\InstallAssistant.pkg` 即可（或运行 `powershell -NoProfile -ExecutionPolicy Bypass -File .\Copy-InstallEFI.ps1 -TargetDrive <U盘1盘符>: -WithRecovery -ExfatTargetDrive E: -PkgSource D:\Download\InstallAssistant.pkg -SkipUsbBusCheck -Run`，脚本会先核对源大小再复制并回读 SHA-256；`-SkipUsbBusCheck` 是因为目标 E: 是内置盘分区、不是 U 盘）。
+4. **U 盘 1（16 GB FAT32）照 §5.4 做**：`Copy-InstallEFI.ps1 -TargetDrive <U盘1盘符>: -WithRecovery -WhatIf` 预览 → 改成 `-Run` 复制 EFI + Recovery。**这一步不要加 `-PkgSource` / `-ExfatTargetDrive`**（pkg 已经在内置临时分区里了）。若 U 盘 2 也想做成备份启动盘，格式化成 FAT32 后再对它做一遍同样命令即可。
+5. **Recovery 终端里的变化**（U 盘 1 仍按 §6.1 插着从 U 盘 OpenCore 启动，U 盘 2 不用插；只改“挂载谁、拿谁当锚点”，其余命令与 §7 / §8 完全相同）：
+   - `diskutil list disk0`：此时 D:（`Microsoft Basic Data`）因为压缩过 120 GiB，十进制显示约 **222 GB**（不再是 351 GB）；它后面紧跟着一行约 **21.5 GB** 的 `Microsoft Basic Data`、卷标 **`NMINSTALL`**（假设是 `disk0s6`）——这一行才是临时 exFAT 分区。
+   - `diskutil info disk0s6` 核对 `Volume Name: NMINSTALL`、大小约 21.5 GB、位于内置盘。
+   - **建 APFS 的锚点改成这个临时 exFAT 分区**（它后面才是那 100 GiB 未分配空间）；**先不要挂载它**，直接执行：
+     ```bash
+     diskutil addPartition disk0s6 APFS MacintoshHD 0
+     ```
+     （不要把锚点写成 D: 的 `disk0s5`——现在紧挨 D: 后面的是临时分区而不是未分配空间，会报空间不连续/不够。）
+   - 然后挂载临时分区并核对 pkg（等价于 §6.2 第 3–4 步）：
+     ```bash
+     diskutil mount disk0s6
+     ls -l /Volumes/NMINSTALL/InstallAssistant.pkg     # 必须是 18389700804
+     diskutil info /Volumes/MacintoshHD                  # APFS，约 100 GB
+     ```
+   - 之后 §8 的三条命令原样执行（路径就是 `/Volumes/NMINSTALL/InstallAssistant.pkg` 和 `/Volumes/MacintoshHD`）。
+6. **装完回收这 20 GiB**：等全部安装结束、已经用 OpenCore 正常进入 `MacintoshHD` 桌面之后，回到 Windows → 磁盘管理 → 右键 **`NMINSTALL` 分区 → 删除卷** → 右键 **D: → 扩展卷**（把紧邻的 20480 MB 未分配空间加回来）→ D: 恢复压缩前的容量。删的只是那个临时 exFAT 分区，不会动 MacintoshHD，也不会动 Windows 的 C:。
+
+> 为什么不把 pkg 直接留在 D: 里让 Recovery 读？macOS 对 NTFS 只能只读挂载，遇到 BitLocker/设备加密或脏挂载位还会挂不上，不如 exFAT 稳；也不建议把 pkg 拆成多块分放两个 16 GB U 盘（FAT32 有 4GB 单文件上限，还要在 Recovery 里拼接，麻烦且多一个出错点）。
 
 ---
 
@@ -729,8 +774,8 @@ sudo diskutil mount disk0s1
 
 1. **备份资料**；管理员 PowerShell 跑 `manage-bde -status` 查 BitLocker，开着就**备份 48 位密钥 + 暂停保护**（§3.1）。
 2. **关闭 Windows 快速启动**（控制面板电源选项 GUI，§3.2）。
-3. `Win+X → 磁盘管理` 对 **`D:`（软件）压缩卷 `102400` MB**（100 GiB），**留成黑色“未分配”空间，绝不在 Windows 里格式化/新建卷**（§3.3）。
-4. 把官方 **`InstallAssistant.pkg`（18,389,700,804 B）下载到 `D:\Download`**（别下到 C:），在 PowerShell 运行 `python -I -X utf8 D:\Desktop\黑苹果\装机专用工具\Verify-InstallAssistantPkg.py --pkg D:\Download\InstallAssistant.pkg` 看到 **`RESULT: PASS`**（§4）。
+3. `Win+X → 磁盘管理` 对 **`D:`（软件）压缩卷 `102400` MB**（100 GiB），**留成黑色“未分配”空间，绝不在 Windows 里格式化/新建卷**（§3.3）。**（只有两个 16 GB U 盘时填 `122880` MB，并按 §5.5 建 20 GiB 临时 exFAT 分区放 pkg）**
+4. 把官方 **`InstallAssistant.pkg`（18,389,700,804 B）下载到 `D:\Download`**（别下到 C:），在 PowerShell 运行 `python -I -X utf8 D:\Desktop\黑苹果\装机专用工具\Verify-InstallAssistantPkg.py --pkg D:\Download\InstallAssistant.pkg` 看到 **`RESULT: PASS`**（§4）。（§5.5 的 16GB×2 做法：下载/校验到临时分区的 `E:\InstallAssistant.pkg`。）
 5. 做 U 盘（推荐 2 个 U 盘；先 `cd D:\Desktop\黑苹果\装机专用工具` 再执行下面命令）：
    - U 盘 1 **FAT32**：用 `powershell -NoProfile -ExecutionPolicy Bypass -File .\Copy-InstallEFI.ps1 -TargetDrive E: -WithRecovery -WhatIf` 先预览，再去掉 `-WhatIf` 改成 `-Run`（把 `E:` 换成 U 盘 1 实际盘符），得到根目录 `EFI` + `com.apple.recovery.boot`。
    - U 盘 2 **exFAT（卷标 `NMINSTALL`）**：把 `InstallAssistant.pkg` 放到根目录 `InstallAssistant.pkg`（或用 `-PkgSource ... -ExfatTargetDrive F:` 让脚本复制并校验 SHA-256）。
@@ -740,7 +785,7 @@ sudo diskutil mount disk0s1
 9. 终端里 `diskutil list` 找到 `NMINSTALL` 对应的分区标识（例如 `disk2s1`）→ `diskutil mount disk2s1`（失败就 `mkdir -p /Volumes/NMINSTALL && diskutil mount -mountPoint /Volumes/NMINSTALL disk2s1`）→ `ls -l /Volumes/NMINSTALL/InstallAssistant.pkg` 核对精确字节数 `18389700804`。
 10. 建 APFS 目标（二选一）：
     - 磁盘工具 GUI：`View → Show All Devices` → 只点选 **`(free space)`**（约 100GB）→ `+` → **确认 `Scheme` 下拉框是灰色的（不灰就立刻 Cancel）** → 名字 `MacintoshHD`，格式 `APFS`（不加密、不区分大小写）。
-    - 终端（推荐）：`diskutil list disk0` 找到 **`D:` 对应的 `Microsoft Basic Data`（约 351 GB）那一行**的分区标识（例如 `disk0s5`），核实后运行 `diskutil addPartition disk0s5 APFS MacintoshHD 0`。
+    - 终端（推荐）：`diskutil list disk0` 找到 **`D:` 对应的 `Microsoft Basic Data`（约 351 GB）那一行**的分区标识（例如 `disk0s5`），核实后运行 `diskutil addPartition disk0s5 APFS MacintoshHD 0`。（§5.5 的 16GB×2 做法：D: 约 222 GB，锚点改成紧随其后的 20 GiB 临时 exFAT 分区 `disk0s6`——`diskutil addPartition disk0s6 APFS MacintoshHD 0`，然后用 `diskutil mount disk0s6` 挂载读 pkg。）
 11. 执行离线安装三件套：
     ```bash
     TARGET="/Volumes/MacintoshHD"

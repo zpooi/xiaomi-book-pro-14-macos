@@ -71,7 +71,7 @@
    python -I -X utf8 装机专用工具\Verify-InstallAssistantPkg.py --pkg D:\Download\InstallAssistant.pkg --deep
    ```
    看到 `RESULT: PASS` 再继续。
-3. **做 U 盘并复制 EFI**（U 盘 1 FAT32 放 EFI + Recovery，U 盘 2 exFAT 放 `InstallAssistant.pkg`；具体分区见指南 §5）：
+3. **做 U 盘并复制 EFI**（U 盘 1 FAT32 放 EFI + Recovery，U 盘 2 exFAT 放 `InstallAssistant.pkg`；具体分区见指南 §5，只有两个 16 GB U 盘时见 §5.5）：
    ```powershell
    cd 装机专用工具
    powershell -NoProfile -ExecutionPolicy Bypass -File .\Copy-InstallEFI.ps1 -TargetDrive E: -WithRecovery -WhatIf
@@ -80,7 +80,9 @@
 
    > **注意：仓库不包含 `macOS-Tahoe-26.7.5-Recovery/`**（约 1 GB，见下文「未包含 / 隐私说明」）。从 GitHub 克隆后请先按下文「快速开始（路线一）」第 3 步用 OpenCore 官方 `macrecovery` 下载 `BaseSystem.dmg`（960,530,321 B）与 `BaseSystem.chunklist`（3,604 B），放到仓库根目录的 `macOS-Tahoe-26.7.5-Recovery/` 下（或用 `-RecoverySource <目录>` 指定路径），再运行上面的 `-WithRecovery` 命令；否则脚本会在检查 Recovery 文件时直接报错退出（`-WhatIf` dry-run 也会检查）。只复制 EFI、不要 Recovery 时，去掉 `-WithRecovery` 即可。
 
-4. **引导与离线安装**：`F12` 选 U 盘 OpenCore → 选 `macOS Base System` / Recovery → **只点 `Utilities → Terminal`**（**绝不点“Reinstall macOS”在线重装**）→ 手动 `diskutil mount` exFAT 分区 → 在 `D:` 后的未分配空间建 APFS `MacintoshHD` → 按指南 §8 执行 `/usr/sbin/installer -pkg` 与 `startosinstall --agreetolicense --volume "$TARGET" --nointeraction`（**严禁加 `--eraseinstall`**）。
+   > **只有两个 16 GB U 盘？** `InstallAssistant.pkg`（18.39 GB）放不进 16 GB U 盘（实际可用约 14.9 GB）。见指南 **§5.5**：U 盘 1 照常做 EFI + Recovery（16 GB 足够），把 `D:` 压缩 `122880` MB（120 GiB），其中 20 GiB 新建临时 exFAT 分区（卷标 `NMINSTALL`，例如盘符 `E:`）放 pkg，剩余 100 GiB 未分配留给 `MacintoshHD`；装完回 Windows 删除该临时分区并把空间扩展回 `D:`。
+
+4. **引导与离线安装**：`F12` 选 U 盘 OpenCore → 选 `macOS Base System` / Recovery → **只点 `Utilities → Terminal`**（**绝不点“Reinstall macOS”在线重装**）→ 手动 `diskutil mount` exFAT 分区 → 在未分配空间建 APFS `MacintoshHD`（§5.1 在 `D:` 后；§5.5 在临时 `NMINSTALL` 分区后）→ 按指南 §8 执行 `/usr/sbin/installer -pkg` 与 `startosinstall --agreetolicense --volume "$TARGET" --nointeraction`（**严禁加 `--eraseinstall`**）。
 5. **重启进系统并联网**：后续每次重启继续 `F12` 选 U 盘 OpenCore，中期选内置盘 Preboot 上的 `macOS Install`，最后选 `MacintoshHD` 进入 OOBE；**在 OOBE 的 Wi-Fi 页面直接选家里 Wi-Fi 输密码联网**（Wi-Fi 驱动已内置，原生菜单无需 HeliPort；连不上时按指南 §10 / §11.3 处理），Apple ID 选“稍后设置”，创建本地账户即可上网。装完按指南 §11 清理临时 NVRAM 开关并安全迁入内置 ESP（绝不动 `EFI\Microsoft`）。
 
 ## 快速开始（路线一）
